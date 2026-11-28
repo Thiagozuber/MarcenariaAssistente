@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MarcenariaAssistente - Painel Web</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #5D4037;
+            --primary-light: #8D6E63;
+            --bg: #F8F9FA;
+            --surface: #FFFFFF;
+            --text: #212529;
+            --muted: #6C757D;
+            --border: #E9ECEF;
+            --success: #2E7D32;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); line-height: 1.5; }
+        .container { max-width: 900px; margin: 0 auto; padding: 24px; }
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 2px solid var(--border); }
+        .logo { font-size: 22px; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 8px; }
+        .badges { display: flex; gap: 8px; }
+        .badge { background: #E8F5E9; color: var(--success); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media(max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+        .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.03); }
+        .card-title { font-size: 16px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; color: var(--primary); }
+        textarea, input[type="text"], input[type="file"] { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 14px; margin-bottom: 12px; outline: none; }
+        textarea:focus, input:focus { border-color: var(--primary-light); }
+        button { background: var(--primary); color: white; border: none; border-radius: 8px; padding: 12px 20px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.2s; width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; }
+        button:hover { background: #4E342E; }
+        button:disabled { background: var(--muted); cursor: not-allowed; }
+        .result-box { margin-top: 16px; padding: 16px; background: #F1F3F5; border-radius: 8px; font-size: 13px; max-height: 250px; overflow-y: auto; white-space: pre-wrap; display: none; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+        th { color: var(--muted); font-weight: 600; }
+        .channels { margin-top: 24px; padding: 16px; background: #EFEBE9; border-radius: 12px; display: flex; justify-content: space-around; flex-wrap: wrap; gap: 12px; font-size: 14px; }
+        .channel-item { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+        .channel-item a { color: var(--primary); text-decoration: none; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo">🪚 MarcenariaAssistente</div>
+            <div class="badges">
+                <span class="badge">● Online (Render)</span>
+            </div>
+        </header>
+
+        <div class="grid">
+            <!-- Card 1: Criar Orçamento -->
+            <div class="card">
+                <div class="card-title">📝 Novo Orçamento</div>
+                <p style="font-size: 13px; color: var(--muted); margin-bottom: 12px;">Descreva o móvel em linguagem natural ou cole o texto do cliente:</p>
+                <textarea id="pedidoTexto" rows="5" placeholder="Ex: Balcão de cozinha 2m x 85cm com 55cm de profundidade, 2 portas e 3 gavetas, MDF branco 15mm, 2 dias de diária, cliente Sr. Carlos"></textarea>
+                <button id="btnOrcamento" onclick="gerarOrcamento()">🚀 Calcular Orçamento</button>
+                <div id="resultadoOrcamento" class="result-box"></div>
+                <div id="pdfDownload" style="display:none; margin-top:12px;">
+                    <a id="btnPdf" href="#" target="_blank" style="text-decoration:none;"><button style="background:var(--success);">📄 Baixar PDF do Cliente</button></a>
+                </div>
+            </div>
+
+            <!-- Card 2: Leitura de Nota Fiscal -->
+            <div class="card">
+                <div class="card-title">🧾 Upload de Nota Fiscal</div>
+                <p style="font-size: 13px; color: var(--muted); margin-bottom: 12px;">Envie foto ou PDF da nota fiscal para a IA extrair e atualizar os insumos:</p>
+                <input type="file" id="arquivoNota" accept="image/*,application/pdf">
+                <button id="btnNota" onclick="enviarNota()">🔍 Extrair Preços de Insumos</button>
+                <div id="resultadoNota" class="result-box"></div>
+            </div>
+        </div>
+
+        <!-- Tabela de Insumos Rápidos -->
+        <div class="card" style="margin-top: 20px;">
+            <div class="card-title" style="justify-content:space-between;">
+                <span>📋 Insumos Cadastrados no Banco</span>
+                <button onclick="carregarInsumos()" style="width:auto; padding:6px 12px; font-size:12px; background:var(--muted);">Atualizar</button>
+            </div>
+            <div style="overflow-x:auto;">
+                <table id="tabelaInsumos">
+                    <thead>
+                        <tr><th>Insumo</th><th>Categoria</th><th>Unidade</th><th>Preço de Custo</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td colspan="4" style="text-align:center; color:var(--muted);">Carregando insumos...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="channels">
+            <div class="channel-item">📱 <b>Telegram:</b> <a href="https://t.me/MarcenariaAssistentbot" target="_blank">@MarcenariaAssistentbot</a></div>
+            <div class="channel-item">💬 <b>WhatsApp:</b> Integrável via Webhook / Evolution API</div>
+            <div class="channel-item">⚡ <b>Status:</b> Supabase + Gemini 3.8 + Groq</div>
+        </div>
+    </div>
+
+    <script>
+        async function carregarInsumos() {
+            try {
+                const res = await fetch('/api/web/insumos');
+                const dados = await res.json();
+                const tbody = document.querySelector('#tabelaInsumos tbody');
+                tbody.innerHTML = '';
+                if(dados.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">Nenhum insumo cadastrado.</td></tr>';
+                    return;
+                }
+                dados.forEach(i => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `<td><b>${i.nome}</b></td><td>${i.categoria}</td><td>${i.unidade}</td><td>R$ ${Number(i.preco_custo).toFixed(2)}</td>`;
+                    tbody.appendChild(tr);
+                });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function gerarOrcamento() {
+            const texto = document.getElementById('pedidoTexto').value.trim();
+            if(!texto) return alert('Digite a descrição do móvel.');
+            const btn = document.getElementById('btnOrcamento');
+            const resBox = document.getElementById('resultadoOrcamento');
+            const pdfBox = document.getElementById('pdfDownload');
+            btn.disabled = true;
+            btn.innerText = 'Calculando com IA...';
+            resBox.style.display = 'block';
+            resBox.innerText = 'Processando com Gemini e motor de marcenaria...';
+            pdfBox.style.display = 'none';
+
+            try {
+                const res = await fetch('/api/web/orcamento', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ pedido: texto })
+                });
+                const data = await res.json();
+                if(data.erro) {
+                    resBox.innerText = 'Erro: ' + data.erro;
+                } else {
+                    resBox.innerText = data.resumo;
+                    if(data.orcamentoId) {
+                        document.getElementById('btnPdf').href = '/api/web/pdf/' + data.orcamentoId;
+                        pdfBox.style.display = 'block';
+                    }
+                }
+            } catch (e) {
+                resBox.innerText = 'Falha ao processar orçamento: ' + e;
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '🚀 Calcular Orçamento';
+            }
+        }
+
+        async function enviarNota() {
+            const fileInput = document.getElementById('arquivoNota');
+            if(!fileInput.files || fileInput.files.length === 0) return alert('Selecione uma foto ou PDF de nota fiscal.');
+            const btn = document.getElementById('btnNota');
+            const resBox = document.getElementById('resultadoNota');
+            btn.disabled = true;
+            btn.innerText = 'Extraindo itens com IA...';
+            resBox.style.display = 'block';
+            resBox.innerText = 'Fazendo upload e leitura de visão computacional...';
+
+            try {
+                const form = new FormData();
+                form.append('arquivo', fileInput.files[0]);
+                const res = await fetch('/api/web/nota-fiscal', { method: 'POST', body: form });
+                const data = await res.json();
+                if(data.erro) {
+                    resBox.innerText = 'Erro: ' + data.erro;
+                } else {
+                    let txt = `✅ Fornecedor: ${data.fornecedor || 'Não identificado'}\nItens extraídos e salvos:\n`;
+                    data.itens.forEach(it => {
+                        txt += `• ${it.nome} (${it.categoria}): R$ ${it.precoUnitario}/${it.unidade}\n`;
+                    });
+                    resBox.innerText = txt;
+                    carregarInsumos();
+                }
+            } catch (e) {
+                resBox.innerText = 'Falha ao enviar nota: ' + e;
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '🔍 Extrair Preços de Insumos';
+            }
+        }
+
+        window.onload = carregarInsumos;
+    </script>
+</body>
+</html>

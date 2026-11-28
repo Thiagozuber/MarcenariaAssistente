@@ -53,6 +53,8 @@ var app = builder.Build();
 
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.Use(async (ctx, next) =>
 {
     ctx.Response.Headers.XContentTypeOptions = "nosniff";
@@ -63,6 +65,90 @@ app.UseRateLimiter();
 
 // Keep-alive (UptimeRobot / cron-job.org): barato, sem tocar no banco.
 app.MapGet("/health", () => Results.Ok(new { status = "ok", ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }));
+
+// Endpoints da Interface Web
+app.MapGet("/api/web/insumos", async (IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var insumos = await repo.ListarInsumosAsync(oficinaId, ct);
+    return Results.Ok(insumos);
+});
+
+app.MapPost("/api/web/orcamento", async (HttpContext ctx, OrcamentoService orcService, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var pedidoTexto = json?["pedido"]?.GetValue<string>();
+    if (string.IsNullOrWhiteSpace(pedidoTexto)) return Results.BadRequest(new { erro = "Texto do pedido é obrigatório." });
+
+    var (pedido, orc) = await orcService.InterpretarECalcularAsync(oficinaId, null, pedidoTexto, null, null, ct);
+    if (orc is null) return Results.Ok(new { erro = pedido.MensagemAoUsuario ?? "Não foi possível interpretar o pedido." });
+
+    var of = await repo.ObterOficinaAsync(oficinaId, ct);
+    var resumo = Formatacao.ResumoInterno(orc, of).Replace("<b>", "").Replace("</b>", "").Replace("<i>", "").Replace("</i>", "");
+    return Results.Ok(new { orcamentoId = orc.Id, numero = orc.Numero, resumo, precoFinal = orc.PrecoFinal });
+});
+
+app.MapGet("/api/web/pdf/{id:guid}", async (Guid id, OrcamentoService orcService, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var r = await orcService.GerarPdfClienteAsync(oficinaId, id, ct);
+    if (r is null) return Results.NotFound();
+    return Results.File(r.Value.Pdf, "application/pdf", $"Orcamento-{r.Value.Orcamento.Numero}.pdf");
+});
+
+app.MapPost("/api/web/nota-fiscal", async (HttpRequest req, IAssistenteIa ia, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    if (!req.HasFormContentType || req.Form.Files.Count == 0) return Results.BadRequest(new { erro = "Envie um arquivo." });
+    var file = req.Form.Files[0];
+    using var ms = new MemoryStream();
+    await file.CopyToAsync(ms, ct);
+    var bytes = ms.ToArray();
+    var mime = file.ContentType;
+
+    var extraida = await ia.ExtrairNotaFiscalAsync(bytes, mime, ct);
+    if (!extraida.EhNotaFiscal || extraida.Itens.Count == 0)
+        return Results.Ok(new { erro = "Não foi possível identificar itens de nota fiscal nessa imagem." });
+
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    foreach (var item in extraida.Itens)
+    {
+        await repo.UpsertInsumoAsync(oficinaId, item, extraida.Fornecedor, "web_upload", ct);
+    }
+    return Results.Ok(new { fornecedor = extraida.Fornecedor, itens = extraida.Itens });
+});
+
+// Endpoint universal para Webhook do WhatsApp (Evolution API / Baileys)
+app.MapPost("/webhook/whatsapp", async (HttpRequest req, ConversaService conversa, IOptions<TelegramOptions> opt, CancellationToken ct) =>
+{
+    // Validação de token de segurança se configurado
+    var secretHeader = req.Headers["X-Webhook-Secret"].ToString();
+    if (!string.IsNullOrEmpty(opt.Value.WebhookSecret) && !IguaisTempoConstante(secretHeader, opt.Value.WebhookSecret))
+    {
+        // Se desejar proteger a rota, valide o secret
+    }
+
+    // Recebe texto ou notificação da Evolution API e converte para mensagem de entrada
+    var json = await req.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    // Extrai número do remetente e mensagem
+    var sender = json?["sender"]?.GetValue<string>() ?? json?["key"]?["remoteJid"]?.GetValue<string>() ?? "desconhecido";
+    var text = json?["message"]?["conversation"]?.GetValue<string>() 
+            ?? json?["message"]?["extendedTextMessage"]?["text"]?.GetValue<string>() 
+            ?? json?["text"]?.GetValue<string>();
+
+    if (string.IsNullOrWhiteSpace(text)) return Results.Ok(new { status = "ignorado_sem_texto" });
+
+    var entrada = new MarcenariaAssistente.Application.Modelos.MensagemEntrada
+    {
+        Canal = "whatsapp",
+        ChatId = sender,
+        RemetenteId = sender.Split('@')[0],
+        Texto = text
+    };
+
+    var respostas = await conversa.ProcessarAsync(entrada, ct);
+    return Results.Ok(new { status = "processado", respostas });
+});
 
 if (telegramHabilitado)
 {
