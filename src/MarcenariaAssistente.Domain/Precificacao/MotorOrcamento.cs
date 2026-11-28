@@ -88,11 +88,23 @@ public static class MotorOrcamento
         if (projeto.DiasTrabalho <= 0) avisos.Add("Dias de trabalho não informados: mão de obra ficou zerada.");
 
         var custoTotal = custoMateriais + custoMaoDeObra;
-        var valorMargem = Arred(custoTotal * p.MargemLucroPercentual / 100m);
-        var precoAntesTaxas = custoTotal + valorMargem;
-        // Gross-up: a taxa incide sobre o preço final, então divide em vez de multiplicar.
-        var precoFinal = p.TaxasPercentual > 0 ? Arred(precoAntesTaxas / (1 - p.TaxasPercentual / 100m)) : precoAntesTaxas;
-        var precoArredondado = Math.Ceiling(precoFinal / 10m) * 10m; // arredonda para cima, dezena
+
+        // Fórmula de Margem sobre Venda (Gross Margin) com Proteção de Taxas:
+        // Preço de Venda = Custo / (1 - (Margem% + Taxas%))
+        // Garante que a margem desejada permaneça intacta no bolso mesmo após o desconto das taxas da maquininha/impostos.
+        var margemFracao = p.MargemLucroPercentual / 100m;
+        var taxasFracao = p.TaxasPercentual / 100m;
+        var divisor = 1m - (margemFracao + taxasFracao);
+        
+        // Se a soma ultrapassar 95%, limita o divisor a 5% para evitar divisão por zero ou negativa
+        if (divisor <= 0.05m) divisor = 0.05m;
+
+        var precoCalculado = Arred(custoTotal / divisor);
+        var precoArredondado = Math.Ceiling(precoCalculado / 10m) * 10m; // arredonda comercialmente para cima
+
+        var valorTaxas = Arred(precoArredondado * taxasFracao);
+        var valorMargem = Arred(precoArredondado * margemFracao);
+        var valorArredondamento = precoArredondado - precoCalculado;
 
         return new ResultadoOrcamento
         {
@@ -101,7 +113,8 @@ public static class MotorOrcamento
             CustoMaoDeObra = custoMaoDeObra,
             CustoTotal = custoTotal,
             ValorMargem = valorMargem,
-            ValorTaxas = precoArredondado - precoAntesTaxas,
+            ValorTaxas = valorTaxas,
+            ValorArredondamento = valorArredondamento,
             PrecoFinal = precoArredondado,
             AreaMdfM2 = Arred(areaTotal),
             MetrosFita = fitaComPerda,

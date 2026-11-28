@@ -61,6 +61,7 @@ public sealed record ResultadoOrcamento
     public required decimal CustoTotal { get; init; }
     public required decimal ValorMargem { get; init; }
     public required decimal ValorTaxas { get; init; }
+    public required decimal ValorArredondamento { get; init; }
     public required decimal PrecoFinal { get; init; }
     public required decimal AreaMdfM2 { get; init; }
     public required decimal MetrosFita { get; init; }

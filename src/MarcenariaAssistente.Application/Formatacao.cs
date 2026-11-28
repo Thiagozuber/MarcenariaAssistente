@@ -43,7 +43,8 @@ public static class Formatacao
         sb.AppendLine($"Materiais: <b>{Moeda(c.CustoMateriais)}</b>  ({Num(c.AreaMdfM2)} m² MDF, {Num(c.MetrosFita)} m fita)");
         sb.AppendLine($"Mão de obra: {Num(o.Projeto.DiasTrabalho)} dia(s) x {Moeda(of.ValorDiariaOficina)} = <b>{Moeda(c.CustoMaoDeObra)}</b>");
         sb.AppendLine($"Custo total: <b>{Moeda(c.CustoTotal)}</b>");
-        sb.AppendLine($"Margem {Num(of.MargemLucroPercentual)}%: {Moeda(c.ValorMargem)} | Taxas {Num(of.TaxasPercentual)}% + arred.: {Moeda(c.ValorTaxas)}");
+        sb.AppendLine($"Margem líquida {Num(of.MargemLucroPercentual)}%: <b>{Moeda(c.ValorMargem)}</b>");
+        sb.AppendLine($"Taxas ({Num(of.TaxasPercentual)}% maquininha/imposto): {Moeda(c.ValorTaxas)} | Arredondamento: {Moeda(c.ValorArredondamento)}");
         sb.AppendLine();
         sb.AppendLine($"💰 <b>Preço para o cliente: {Moeda(c.PrecoFinal)}</b>");
         if (c.Avisos.Count > 0)

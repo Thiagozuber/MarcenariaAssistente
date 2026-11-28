@@ -110,8 +110,9 @@
                     return;
                 }
                 dados.forEach(i => {
+                    const preco = i.precoCusto ?? i.preco_custo ?? 0;
                     const tr = document.createElement('tr');
-                    tr.innerHTML = `<td><b>${i.nome}</b></td><td>${i.categoria}</td><td>${i.unidade}</td><td>R$ ${Number(i.preco_custo).toFixed(2)}</td>`;
+                    tr.innerHTML = `<td><b>${i.nome}</b></td><td>${i.categoria}</td><td>${i.unidade}</td><td>R$ ${Number(preco).toFixed(2)}</td>`;
                     tbody.appendChild(tr);
                 });
             } catch (e) {
