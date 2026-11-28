@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MarcenariaAssistente.Application.Modelos;
 using MarcenariaAssistente.Infrastructure.Configuracao;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
