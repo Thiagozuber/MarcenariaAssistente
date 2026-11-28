@@ -23,10 +23,10 @@ public static class DependencyInjection
         services.AddOptions<OficinaOptions>().Bind(config.GetSection(OficinaOptions.Secao));
         services.AddOptions<McpOptions>().Bind(config.GetSection(McpOptions.Secao));
 
-        services.AddHttpClient<ITranscritorAudio, GroqTranscritor>(http =>
+        services.AddHttpClient<ITranscritorAudio, GroqTranscritor>((sp, http) =>
         {
             http.BaseAddress = new Uri("https://api.groq.com/");
-            http.Timeout = TimeSpan.FromSeconds(30);
+            http.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GroqOptions>>().Value.TimeoutSegundos);
         });
 
         services.AddHttpClient<IRepositorio, SupabaseRepositorio>((sp, http) =>

@@ -39,15 +39,31 @@ public sealed class GeminiAssistente(
         string? transcricaoGroq = null;
         if (audio is not null)
         {
-            // Tenta primeiro transcrever com Groq Whisper Large v3 (mais rápido e economiza tokens)
+            // 1. Tenta transcrição em tempo recorde com Groq Whisper Large v3
             transcricaoGroq = await transcritorAudio.TranscreverAsync(audio, audioMimeType ?? "audio/ogg", ct);
             if (!string.IsNullOrWhiteSpace(transcricaoGroq))
             {
                 texto = transcricaoGroq;
-                audio = null; // Envia texto para o Gemini, poupando processamento de áudio
+                audio = null;
             }
         }
 
+        // 2. Se temos texto limpo (seja digitado ou vindo do áudio transcrito), tenta estruturar via Groq Llama 3.3 70B
+        // O Groq responde em ~400ms e evita os timeouts do Gemini!
+        if (!string.IsNullOrWhiteSpace(texto) && audio is null)
+        {
+            var interpretadoGroq = await transcritorAudio.InterpretarPedidoAsync(texto, catalogo, ct);
+            if (interpretadoGroq is not null && interpretadoGroq.EhPedidoDeOrcamento && interpretadoGroq.Modulos.Count > 0)
+            {
+                if (transcricaoGroq is not null && string.IsNullOrWhiteSpace(interpretadoGroq.Transcricao))
+                {
+                    return interpretadoGroq with { Transcricao = transcricaoGroq };
+                }
+                return interpretadoGroq;
+            }
+        }
+
+        // 3. Fallback: Se o Groq não estiver configurado ou falhar, delega para o Gemini 3.8 Flash
         var sb = new StringBuilder("CATÁLOGO DE INSUMOS (id | categoria | nome | espessura_mm | unidade):\n");
         foreach (var i in catalogo)
             sb.Append(i.Id).Append(" | ").Append(i.Categoria).Append(" | ").Append(i.Nome).Append(" | ")

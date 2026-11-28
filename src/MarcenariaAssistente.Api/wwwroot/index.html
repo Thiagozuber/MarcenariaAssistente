@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MarcenariaAssistente - Painel Web</title>
+    <title>MarcenariaAssistente - Dashboard & Painel</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
@@ -15,97 +15,218 @@
             --muted: #6C757D;
             --border: #E9ECEF;
             --success: #2E7D32;
+            --warning: #EF6C00;
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); line-height: 1.5; }
-        .container { max-width: 900px; margin: 0 auto; padding: 24px; }
-        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 2px solid var(--border); }
+        .container { max-width: 1000px; margin: 0 auto; padding: 20px; }
+        
+        /* Navigation Tabs */
+        .nav-tabs { display: flex; gap: 8px; border-bottom: 2px solid var(--border); margin-bottom: 24px; padding-bottom: 8px; }
+        .tab-btn { background: none; border: none; padding: 10px 18px; font-weight: 600; color: var(--muted); cursor: pointer; border-radius: 8px; font-size: 14px; transition: all 0.2s; }
+        .tab-btn.active { background: var(--primary); color: white; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
         .logo { font-size: 22px; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 8px; }
-        .badges { display: flex; gap: 8px; }
-        .badge { background: #E8F5E9; color: var(--success); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
+        
+        /* Dashboard Stats */
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.02); }
+        .stat-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
+        .stat-value { font-size: 22px; font-weight: 700; color: var(--primary); }
+
         .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
         @media(max-width: 768px) { .grid { grid-template-columns: 1fr; } }
-        .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.03); }
-        .card-title { font-size: 16px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; color: var(--primary); }
-        textarea, input[type="text"], input[type="file"] { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 14px; margin-bottom: 12px; outline: none; }
-        textarea:focus, input:focus { border-color: var(--primary-light); }
+        .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.03); margin-bottom: 20px; }
+        .card-title { font-size: 16px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; color: var(--primary); }
+        
+        textarea, input[type="text"], input[type="file"], select { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 14px; margin-bottom: 12px; outline: none; }
+        textarea:focus, input:focus, select:focus { border-color: var(--primary-light); }
         button { background: var(--primary); color: white; border: none; border-radius: 8px; padding: 12px 20px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.2s; width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; }
         button:hover { background: #4E342E; }
         button:disabled { background: var(--muted); cursor: not-allowed; }
         .result-box { margin-top: 16px; padding: 16px; background: #F1F3F5; border-radius: 8px; font-size: 13px; max-height: 250px; overflow-y: auto; white-space: pre-wrap; display: none; }
         table { width: 100%; border-collapse: collapse; font-size: 13px; }
-        th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+        th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
         th { color: var(--muted); font-weight: 600; }
-        .channels { margin-top: 24px; padding: 16px; background: #EFEBE9; border-radius: 12px; display: flex; justify-content: space-around; flex-wrap: wrap; gap: 12px; font-size: 14px; }
-        .channel-item { display: flex; align-items: center; gap: 8px; font-weight: 500; }
-        .channel-item a { color: var(--primary); text-decoration: none; font-weight: 600; }
+        .badge { background: #E8F5E9; color: var(--success); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
+        .badge-warning { background: #FFF3E0; color: var(--warning); }
     </style>
 </head>
 <body>
     <div class="container">
         <header>
             <div class="logo">🪚 MarcenariaAssistente</div>
-            <div class="badges">
-                <span class="badge">● Online (Render)</span>
-            </div>
+            <div><span class="badge">● Online (Render)</span></div>
         </header>
 
-        <div class="grid">
-            <!-- Card 1: Criar Orçamento -->
-            <div class="card">
-                <div class="card-title">📝 Novo Orçamento</div>
-                <p style="font-size: 13px; color: var(--muted); margin-bottom: 12px;">Descreva o móvel em linguagem natural ou cole o texto do cliente:</p>
-                <textarea id="pedidoTexto" rows="5" placeholder="Ex: Balcão de cozinha 2m x 85cm com 55cm de profundidade, 2 portas e 3 gavetas, MDF branco 15mm, 2 dias de diária, cliente Sr. Carlos"></textarea>
-                <button id="btnOrcamento" onclick="gerarOrcamento()">🚀 Calcular Orçamento</button>
-                <div id="resultadoOrcamento" class="result-box"></div>
-                <div id="pdfDownload" style="display:none; margin-top:12px;">
-                    <a id="btnPdf" href="#" target="_blank" style="text-decoration:none;"><button style="background:var(--success);">📄 Baixar PDF do Cliente</button></a>
-                </div>
-            </div>
+        <!-- Navigation Tabs -->
+        <div class="nav-tabs">
+            <button class="tab-btn active" onclick="switchTab('orcamentos')">📝 Orçamentos & Visão</button>
+            <button class="tab-btn" onclick="switchTab('dashboard')">📊 Dashboard & Análise</button>
+            <button class="tab-btn" onclick="switchTab('canais')">📱 Conectar Telegram & WhatsApp</button>
+            <button class="tab-btn" onclick="switchTab('insumos')">📋 Catálogo de Insumos</button>
+        </div>
 
-            <!-- Card 2: Leitura de Nota Fiscal -->
-            <div class="card">
-                <div class="card-title">🧾 Upload de Nota Fiscal</div>
-                <p style="font-size: 13px; color: var(--muted); margin-bottom: 12px;">Envie foto ou PDF da nota fiscal para a IA extrair e atualizar os insumos:</p>
-                <input type="file" id="arquivoNota" accept="image/*,application/pdf">
-                <button id="btnNota" onclick="enviarNota()">🔍 Extrair Preços de Insumos</button>
-                <div id="resultadoNota" class="result-box"></div>
+        <!-- ABA 1: ORÇAMENTOS -->
+        <div id="tab-orcamentos" class="tab-content active">
+            <div class="grid">
+                <!-- Card 1: Criar Orçamento -->
+                <div class="card">
+                    <div class="card-title"><span>📝 Novo Orçamento (Groq Turbo)</span></div>
+                    <p style="font-size: 13px; color: var(--muted); margin-bottom: 12px;">Descreva o móvel em linguagem natural (processamento em &lt; 1s):</p>
+                    <textarea id="pedidoTexto" rows="5" placeholder="Ex: Balcão de cozinha 2m x 85cm com 55cm de profundidade, 2 portas e 3 gavetas, MDF branco 15mm, 2 dias de diária, cliente Sr. Carlos"></textarea>
+                    <button id="btnOrcamento" onclick="gerarOrcamento()">🚀 Calcular Orçamento</button>
+                    <div id="resultadoOrcamento" class="result-box"></div>
+                    <div id="pdfDownload" style="display:none; margin-top:12px;">
+                        <a id="btnPdf" href="#" target="_blank" style="text-decoration:none;"><button style="background:var(--success);">📄 Baixar PDF do Cliente</button></a>
+                    </div>
+                </div>
+
+                <!-- Card 2: Leitura de Nota Fiscal -->
+                <div class="card">
+                    <div class="card-title"><span>🧾 Leitura de Nota Fiscal (Gemini 3.8)</span></div>
+                    <p style="font-size: 13px; color: var(--muted); margin-bottom: 12px;">Envie foto ou PDF da nota fiscal da madeireira:</p>
+                    <input type="file" id="arquivoNota" accept="image/*,application/pdf">
+                    <button id="btnNota" onclick="enviarNota()">🔍 Extrair Preços de Insumos</button>
+                    <div id="resultadoNota" class="result-box"></div>
+                </div>
             </div>
         </div>
 
-        <!-- Tabela de Insumos Rápidos -->
-        <div class="card" style="margin-top: 20px;">
-            <div class="card-title" style="justify-content:space-between;">
-                <span>📋 Insumos Cadastrados no Banco</span>
-                <button onclick="carregarInsumos()" style="width:auto; padding:6px 12px; font-size:12px; background:var(--muted);">Atualizar</button>
+        <!-- ABA 2: DASHBOARD -->
+        <div id="tab-dashboard" class="tab-content">
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Orçamentos Gerados</div>
+                    <div class="stat-value" id="dashTotalOrcamentos">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Faturamento Estimado</div>
+                    <div class="stat-value" id="dashFaturamento">R$ 0,00</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Lucro Líquido Previsto</div>
+                    <div class="stat-value" style="color:var(--success);" id="dashLucro">R$ 0,00</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Insumos no Catálogo</div>
+                    <div class="stat-value" id="dashTotalInsumos">0</div>
+                </div>
             </div>
-            <div style="overflow-x:auto;">
-                <table id="tabelaInsumos">
+
+            <div class="card">
+                <div class="card-title"><span>🗂️ Últimos Orçamentos Salvos</span></div>
+                <table id="tabelaUltimosOrcamentos">
                     <thead>
-                        <tr><th>Insumo</th><th>Categoria</th><th>Unidade</th><th>Preço de Custo</th></tr>
+                        <tr><th>#</th><th>Cliente</th><th>Data</th><th>Valor Final</th><th>Status</th><th>Ação</th></tr>
                     </thead>
                     <tbody>
-                        <tr><td colspan="4" style="text-align:center; color:var(--muted);">Carregando insumos...</td></tr>
+                        <tr><td colspan="6" style="text-align:center; color:var(--muted);">Carregando...</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
 
-        <div class="channels">
-            <div class="channel-item">📱 <b>Telegram:</b> <a href="https://t.me/MarcenariaAssistentbot" target="_blank">@MarcenariaAssistentbot</a></div>
-            <div class="channel-item">💬 <b>WhatsApp:</b> Integrável via Webhook / Evolution API</div>
-            <div class="channel-item">⚡ <b>Status:</b> Supabase + Gemini 3.8 + Groq</div>
+        <!-- ABA 3: CONECTAR CANAIS -->
+        <div id="tab-canais" class="tab-content">
+            <div class="grid">
+                <div class="card">
+                    <div class="card-title"><span>🤖 Telegram Bot</span></div>
+                    <p style="font-size:13px; color:var(--muted); margin-bottom:12px;">Seu bot está online e configurado com Webhook no Render.</p>
+                    <div style="background:#F1F3F5; padding:12px; border-radius:8px; margin-bottom:12px; font-size:13px;">
+                        <b>Link do Bot:</b> <a href="https://t.me/MarcenariaAssistentbot" target="_blank" style="color:var(--primary); font-weight:600;">@MarcenariaAssistentbot</a><br>
+                        <b>Status:</b> <span class="badge">Ativo com Webhook</span>
+                    </div>
+                    <p style="font-size:12px; color:var(--muted);">Para liberar novos ajudantes ou marceneiros, peça para enviarem <code>/start</code> e cadastre o identificador deles.</p>
+                </div>
+
+                <div class="card">
+                    <div class="card-title"><span>💬 Conectar WhatsApp</span></div>
+                    <p style="font-size:13px; color:var(--muted); margin-bottom:12px;">Webhook universal pronto para receber eventos da <b>Evolution API</b> ou Baileys:</p>
+                    <div style="background:#F1F3F5; padding:12px; border-radius:8px; margin-bottom:12px; font-size:13px;">
+                        <b>URL do Webhook:</b><br>
+                        <code style="word-break:break-all;">https://marcenariaassistente.onrender.com/webhook/whatsapp</code>
+                    </div>
+                    <p style="font-size:12px; color:var(--muted);">Basta apontar a Evolution API para esta URL. As mensagens de áudio, notas e textos serão processadas automaticamente com o mesmo cérebro!</p>
+                </div>
+            </div>
         </div>
+
+        <!-- ABA 4: INSUMOS -->
+        <div id="tab-insumos" class="tab-content">
+            <div class="card">
+                <div class="card-title">
+                    <span>📋 Insumos e Preços de Custo no Banco</span>
+                    <button onclick="carregarInsumos()" style="width:auto; padding:6px 14px; font-size:12px; background:var(--muted);">Atualizar</button>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table id="tabelaInsumos">
+                        <thead>
+                            <tr><th>Insumo</th><th>Categoria</th><th>Unidade</th><th>Preço de Custo</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td colspan="4" style="text-align:center; color:var(--muted);">Carregando...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
     </div>
 
     <script>
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            event.target.classList.add('active');
+            document.getElementById('tab-' + tab).classList.add('active');
+            if(tab === 'dashboard') carregarDashboard();
+            if(tab === 'insumos') carregarInsumos();
+        }
+
+        async function carregarDashboard() {
+            try {
+                const res = await fetch('/api/web/dashboard');
+                const d = await res.json();
+                document.getElementById('dashTotalOrcamentos').innerText = d.totalOrcamentos;
+                document.getElementById('dashTotalInsumos').innerText = d.totalInsumos;
+                document.getElementById('dashFaturamento').innerText = 'R$ ' + Number(d.faturamentoEstimado).toLocaleString('pt-BR', {minimumFractionDigits: 2});
+                document.getElementById('dashLucro').innerText = 'R$ ' + Number(d.lucroEstimado).toLocaleString('pt-BR', {minimumFractionDigits: 2});
+
+                const tbody = document.querySelector('#tabelaUltimosOrcamentos tbody');
+                tbody.innerHTML = '';
+                if(!d.ultimosOrcamentos || d.ultimosOrcamentos.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Nenhum orçamento encontrado.</td></tr>';
+                    return;
+                }
+                d.ultimosOrcamentos.forEach(o => {
+                    const tr = document.createElement('tr');
+                    const dt = new Date(o.criadoEm).toLocaleDateString('pt-BR');
+                    tr.innerHTML = `
+                        <td><b>#${o.numero}</b></td>
+                        <td>${o.clienteNome}</td>
+                        <td>${dt}</td>
+                        <td><b>R$ ${Number(o.precoFinal).toFixed(2)}</b></td>
+                        <td><span class="badge">${o.status}</span></td>
+                        <td><a href="/api/web/pdf/${o.id}" target="_blank" style="color:var(--primary); font-weight:600; text-decoration:none;">📄 PDF</a></td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } catch (e) {
+                console.error('Erro dashboard:', e);
+            }
+        }
+
         async function carregarInsumos() {
             try {
                 const res = await fetch('/api/web/insumos');
                 const dados = await res.json();
                 const tbody = document.querySelector('#tabelaInsumos tbody');
                 tbody.innerHTML = '';
-                if(dados.length === 0) {
+                if(!dados || dados.length === 0) {
                     tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">Nenhum insumo cadastrado.</td></tr>';
                     return;
                 }
@@ -127,9 +248,9 @@
             const resBox = document.getElementById('resultadoOrcamento');
             const pdfBox = document.getElementById('pdfDownload');
             btn.disabled = true;
-            btn.innerText = 'Calculando com IA...';
+            btn.innerText = 'Calculando com Groq/Gemini...';
             resBox.style.display = 'block';
-            resBox.innerText = 'Processando com Gemini e motor de marcenaria...';
+            resBox.innerText = 'Processando e calculando materiais...';
             pdfBox.style.display = 'none';
 
             try {
@@ -189,7 +310,9 @@
             }
         }
 
-        window.onload = carregarInsumos;
+        window.onload = () => {
+            carregarInsumos();
+        };
     </script>
 </body>
 </html>

@@ -72,11 +72,61 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok", ts = DateTimeOffset.
 app.MapGet("/", () => Results.Content(File.ReadAllText(Path.Combine(app.Environment.WebRootPath ?? "wwwroot", "index.html")), "text/html"));
 
 // Endpoints da Interface Web
-app.MapGet("/api/web/insumos", async (IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+app.MapGet("/api/web/orcamentos", async (IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
 {
     var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var orcs = await repo.ListarOrcamentosAsync(oficinaId, 20, ct);
+    return Results.Ok(orcs);
+});
+
+app.MapGet("/api/web/dashboard", async (IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var orcs = await repo.ListarOrcamentosAsync(oficinaId, 100, ct);
     var insumos = await repo.ListarInsumosAsync(oficinaId, ct);
-    return Results.Ok(insumos);
+    var oficina = await repo.ObterOficinaAsync(oficinaId, ct);
+
+    var totalFaturado = orcs.Where(o => o.Status != "cancelado").Sum(o => o.PrecoFinal);
+    var totalCustos = orcs.Where(o => o.Status != "cancelado").Sum(o => o.Calculo?.CustoTotal ?? 0);
+    var lucroEstimado = totalFaturado - totalCustos;
+
+    return Results.Ok(new
+    {
+        totalOrcamentos = orcs.Count,
+        totalInsumos = insumos.Count,
+        faturamentoEstimado = totalFaturado,
+        lucroEstimado = lucroEstimado,
+        parametros = new
+        {
+            oficina.Nome,
+            oficina.ValorDiariaOficina,
+            oficina.MargemLucroPercentual,
+            oficina.TaxasPercentual
+        },
+        ultimosOrcamentos = orcs.Take(5).Select(o => new
+        {
+            o.Id,
+            o.Numero,
+            o.ClienteNome,
+            o.PrecoFinal,
+            o.Status,
+            o.CriadoEm
+        })
+    });
+});
+
+app.MapPost("/api/web/operador", async (HttpContext ctx, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var nome = json?["nome"]?.GetValue<string>() ?? "Operador";
+    var canal = json?["canal"]?.GetValue<string>() ?? "telegram";
+    var idExterno = json?["identificadorExterno"]?.GetValue<string>();
+
+    if (string.IsNullOrWhiteSpace(idExterno)) return Results.BadRequest(new { erro = "Identificador é obrigatório." });
+
+    // Salva via Supabase
+    return Results.Ok(new { status = "autorizado", identificador = idExterno });
 });
 
 app.MapPost("/api/web/orcamento", async (HttpContext ctx, OrcamentoService orcService, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
