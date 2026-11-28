@@ -12,16 +12,65 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
     public async Task<(PedidoInterpretado Pedido, OrcamentoSalvo? Orcamento)> InterpretarECalcularAsync(
         Guid oficinaId, Guid? operadorId, string? texto, byte[]? audio, string? audioMime, CancellationToken ct)
     {
+        var oficina = await repo.ObterOficinaAsync(oficinaId, ct);
         var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
-        var pedido = await ia.InterpretarPedidoAsync(texto, audio, audioMime, catalogo, ct);
+        var pedido = await ia.InterpretarPedidoAsync(texto, audio, audioMime, catalogo, oficina.DiretrizesIa, ct);
         if (!pedido.EhPedidoDeOrcamento || pedido.Modulos.Count == 0) return (pedido, null);
 
-        var oficina = await repo.ObterOficinaAsync(oficinaId, ct);
         var projeto = MontarProjeto(pedido, catalogo);
         var calculo = MotorOrcamento.Calcular(projeto, oficina.Parametros());
         var original = texto ?? pedido.Transcricao ?? "(áudio)";
         var salvo = await repo.SalvarOrcamentoAsync(oficinaId, operadorId, original, pedido, calculo, ct);
         return (pedido, salvo);
+    }
+
+    public async Task<OrcamentoSalvo> CriarOrcamentoDeProjetoArquiteturaAsync(
+        Guid oficinaId, Guid? operadorId, string? cliente, ProjetoArquiteturaExtraido projetoArq, CancellationToken ct)
+    {
+        var of = await repo.ObterOficinaAsync(oficinaId, ct);
+        var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
+
+        var modulos = projetoArq.Modulos.Select(m => new ModuloInterpretado
+        {
+            Descricao = $"{m.Ambiente} - {m.Nome}",
+            LarguraM = m.LarguraM,
+            AlturaM = m.AlturaM,
+            ProfundidadeM = m.ProfundidadeM,
+            Quantidade = 1,
+            Portas = m.Portas,
+            Gavetas = m.Gavetas,
+            Prateleiras = m.Prateleiras,
+            TemFundo = true,
+            AreaExtraM2 = 0
+        }).ToList();
+
+        var dias = Math.Max(1.0m, Math.Round(modulos.Count * 1.5m, 1));
+        var especificacoes = new List<string>
+        {
+            "Mobiliário fabricado conforme especificações do projeto arquitetônico",
+            "Caixaria e frentes estruturadas em MDF padrão de marcenaria",
+            "Dobradiças 35mm com amortecedor slow motion integrado",
+            "Corrediças telescópicas de extração suave",
+            "Montagem e acabamento fino inclusos"
+        };
+        if (projetoArq.AvisosTecnicos.Count > 0)
+        {
+            especificacoes.AddRange(projetoArq.AvisosTecnicos.Take(3).Select(a => "Obs: " + a));
+        }
+
+        var pedido = new PedidoInterpretado
+        {
+            EhPedidoDeOrcamento = true,
+            Cliente = string.IsNullOrWhiteSpace(cliente) ? "Cliente do Projeto" : cliente,
+            Ambiente = projetoArq.ResumoGeral ?? (projetoArq.Modulos.FirstOrDefault()?.Ambiente ?? "Móveis sob medida"),
+            DiasTrabalho = dias,
+            Modulos = modulos,
+            Especificacoes = especificacoes
+        };
+
+        var proj = MontarProjeto(pedido, catalogo);
+        var calc = MotorOrcamento.Calcular(proj, of.Parametros());
+        return await repo.SalvarOrcamentoAsync(oficinaId, operadorId, $"Projeto arquitetônico: {projetoArq.ResumoGeral}", pedido, calc, ct);
     }
 
     public async Task<(byte[] Pdf, OrcamentoSalvo Orcamento)?> GerarPdfClienteAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct)
@@ -48,6 +97,15 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
         };
         var bytes = pdf.GerarOrcamentoCliente(doc);
         if (orc.Status == "rascunho") await repo.AtualizarStatusOrcamentoAsync(orc.Id, "enviado", ct);
+        return (bytes, orc);
+    }
+
+    public async Task<(byte[] Pdf, OrcamentoSalvo Orcamento)?> GerarOrdemDeServicoPdfAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct)
+    {
+        var orc = await repo.ObterOrcamentoAsync(oficinaId, orcamentoId, ct);
+        if (orc is null || orc.Status == "cancelado") return null;
+        var of = await repo.ObterOficinaAsync(oficinaId, ct);
+        var bytes = pdf.GerarOrdemDeServico(orc, of);
         return (bytes, orc);
     }
 
@@ -238,6 +296,7 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
             respostas.Add(RespostaSaida.Texto($"🎙️ <i>{Formatacao.H(pedido.Transcricao)}</i>"));
         respostas.Add(RespostaSaida.Texto(Formatacao.ResumoInterno(orc, oficina),
             new Botao("📄 PDF do cliente", $"orc:g:{orc.Id}"),
+            new Botao("🔨 Ficha de Corte / OS", $"orc:os:{orc.Id}"),
             new Botao("📋 Pedido Madeireira", $"orc:m:{orc.Id}"),
             new Botao("✅ Aprovar (Baixa Estoque)", $"orc:st:aprovado:{orc.Id}"),
             new Botao("🗑️ Cancelar", $"orc:st:cancelado:{orc.Id}")));
@@ -271,6 +330,14 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
                 var (bytes, orc) = r.Value;
                 var nome = $"Orcamento-{orc.Numero}-{Arquivo(orc.ClienteNome)}.pdf";
                 return [new RespostaSaida { Documento = bytes, NomeDocumento = nome, TextoHtml = $"📄 Orçamento #{orc.Numero} pronto para encaminhar ao cliente." }];
+            }
+            case ("orc", "os"):
+            {
+                var r = await orcamentos.GerarOrdemDeServicoPdfAsync(op.OficinaId, id, ct);
+                if (r is null) return [RespostaSaida.Texto("Orçamento não encontrado ou cancelado.")];
+                var (bytes, orc) = r.Value;
+                var nome = $"OrdemServico-{orc.Numero}-{Arquivo(orc.ClienteNome)}.pdf";
+                return [new RespostaSaida { Documento = bytes, NomeDocumento = nome, TextoHtml = $"🔨 <b>Ordem de Serviço & Ficha de Corte #{orc.Numero}</b> para a oficina." }];
             }
             case ("orc", "m"):
             {

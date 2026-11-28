@@ -110,6 +110,23 @@ public sealed class FerramentasMarcenaria(IRepositorio repo, OrcamentoService or
         return JsonSerializer.Serialize(new { orc.Id, orc.Numero, orc.ClienteNome, orc.Projeto, orc.Calculo }, Json);
     }
 
+    [McpServerTool(Name = "obter_diretrizes_oficina", ReadOnly = true), Description("Obtém as diretrizes construtivas e perfil mestre da marcenaria (estilo ZFit) usadas pela IA para orçar com os padrões do marceneiro.")]
+    public async Task<string> ObterDiretrizes(CancellationToken ct)
+    {
+        var of = await repo.ObterOficinaAsync(OficinaId, ct);
+        return of.DiretrizesIa ?? "Nenhuma diretriz cadastrada.";
+    }
+
+    [McpServerTool(Name = "atualizar_diretrizes_oficina"), Description("Atualiza o perfil mestre e diretrizes construtivas da marcenaria (regras de MDF, ferragens, folgas, prazos).")]
+    public async Task<string> AtualizarDiretrizes(
+        [Description("Texto completo com as diretrizes e regras da oficina")] string diretrizes,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(diretrizes)) return "Diretrizes não podem ser vazias.";
+        await repo.AtualizarOficinaAsync(OficinaId, new Dictionary<string, object?> { ["diretrizes_ia"] = diretrizes.Trim() }, ct);
+        return "OK - Diretrizes da marcenaria atualizadas com sucesso.";
+    }
+
     [McpServerTool(Name = "listar_orcamentos", ReadOnly = true), Description("Últimos orçamentos (número, cliente, valor, status).")]
     public async Task<string> ListarOrcamentos([Description("Quantidade (1-50)")] int limite, CancellationToken ct)
     {

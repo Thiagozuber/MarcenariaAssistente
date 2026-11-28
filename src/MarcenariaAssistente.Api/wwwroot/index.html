@@ -118,8 +118,10 @@
         <!-- Abas -->
         <div class="nav-tabs">
             <button class="tab-btn active" onclick="switchTab('orcamentos')">📝 Novo Orçamento</button>
-            <button class="tab-btn" onclick="switchTab('dashboard')">📊 Esteira de Produção & Dashboard</button>
+            <button class="tab-btn" onclick="switchTab('arquiteto')">📐 Projeto de Arquiteto</button>
+            <button class="tab-btn" onclick="switchTab('dashboard')">📊 Esteira de Produção</button>
             <button class="tab-btn" onclick="switchTab('estoque')">🪵 Gestão de Estoque</button>
+            <button class="tab-btn" onclick="switchTab('diretrizes')">⚙️ Diretrizes (ZFit)</button>
             <button class="tab-btn" onclick="switchTab('canais')">📱 Telegram & WhatsApp</button>
             <button class="tab-btn" onclick="switchTab('mcp')">⚡ Conectar Agentes IA (MCP)</button>
         </div>
@@ -140,9 +142,10 @@
                     <textarea id="pedidoTexto" rows="5" placeholder="Ex: Balcão de cozinha 2m x 85cm com 55cm de profundidade, 2 portas e 3 gavetas, MDF branco 15mm, 2 dias de diária, cliente Sr. Carlos"></textarea>
                     <button id="btnOrcamento" onclick="gerarOrcamento()">⚡ Calcular Orçamento Instantâneo</button>
                     <div id="resultadoOrcamento" class="result-box"></div>
-                    <div id="pdfDownload" style="display:none; margin-top:12px; display:flex; gap:8px;">
-                        <a id="btnPdf" href="#" target="_blank" style="text-decoration:none; flex:1;"><button style="background:var(--success);">📄 PDF do Cliente</button></a>
-                        <button id="btnMadeireiraNovo" onclick="copiarPedidoMadeireira(ultimoOrcamentoId)" style="background:var(--accent); flex:1;">📋 Copiar P/ Madeireira</button>
+                    <div id="pdfDownload" style="display:none; margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+                        <a id="btnPdf" href="#" target="_blank" style="text-decoration:none; flex:1;"><button style="background:var(--success);">📄 PDF Cliente</button></a>
+                        <a id="btnOs" href="#" target="_blank" style="text-decoration:none; flex:1;"><button style="background:#1E293B;">🔨 Ficha OS</button></a>
+                        <button id="btnMadeireiraNovo" onclick="copiarPedidoMadeireira(ultimoOrcamentoId)" style="background:var(--accent); flex:1;">📋 Madeireira</button>
                     </div>
                 </div>
 
@@ -154,6 +157,51 @@
                     <button id="btnNota" onclick="enviarNota()">🔍 Extrair Preços de Insumos</button>
                     <div id="resultadoNota" class="result-box"></div>
                 </div>
+            </div>
+        </div>
+
+        <!-- ABA: PROJETO DE ARQUITETO / ENGENHARIA -->
+        <div id="tab-arquiteto" class="tab-content">
+            <div class="card">
+                <div class="card-title"><span>📐 Leitura de Projeto de Engenheiro / Arquiteto (Gemini 3.8 Visão)</span></div>
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">
+                    Envie a <b>planta baixa, corte técnico, vista frontal ou detalhamento executivo</b> em PDF ou imagem. A IA identifica os móveis sob medida, cotas em metros, ferragens e particularidades da obra para você conferir antes de orçar:
+                </p>
+
+                <div class="grid">
+                    <div>
+                        <label style="font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:4px; display:block;">Nome do Cliente / Projeto:</label>
+                        <input type="text" id="projetoClienteNome" placeholder="Ex: Sra. Camila - Apto 802">
+
+                        <label style="font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:4px; display:block;">Arquivo do Projeto (PDF ou Foto da Prancha):</label>
+                        <input type="file" id="arquivoProjeto" accept="application/pdf,image/*">
+
+                        <button id="btnAnalisarProjeto" onclick="enviarProjetoArquitetura()">🔍 Analisar Projeto & Extrair Medidas</button>
+                    </div>
+
+                    <div>
+                        <div id="resultadoProjetoStatus" style="font-size:13px; color:var(--text-muted); margin-bottom:8px;"></div>
+                        <div id="resultadoProjetoAvisos" class="result-box" style="display:none; max-height:180px;"></div>
+                    </div>
+                </div>
+
+                <div id="areaRevisaoModulos" style="display:none; margin-top:20px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+                        <h4 style="color:var(--primary);">Módulos e Medidas Detectados pela IA:</h4>
+                        <button id="btnConverterProjeto" onclick="converterProjetoEmOrcamento()" style="width:auto; background:var(--success); padding:8px 18px;">⚡ Converter em Orçamento Completo</button>
+                    </div>
+
+                    <div style="overflow-x:auto;">
+                        <table id="tabelaModulosProjeto">
+                            <thead>
+                                <tr><th>Ambiente</th><th>Módulo</th><th>Dimensões (L x A x P)</th><th>Portas</th><th>Gavetas</th><th>Prateleiras</th><th>Obs Técnicas</th></tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="resultadoOrcamentoConvertido" class="result-box" style="margin-top:16px;"></div>
             </div>
         </div>
 
@@ -256,6 +304,30 @@
             </div>
         </div>
 
+        <!-- ABA: DIRETRIZES DA MARCENARIA (ESTILO ZFIT) -->
+        <div id="tab-diretrizes" class="tab-content">
+            <div class="card">
+                <div class="card-title"><span>⚙️ Diretrizes Construtivas & Perfil Mestre (Estilo ZFit)</span></div>
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">
+                    Assim como no ZFit, este é o <b>Manual de Padrões da Oficina</b>. A IA lê e aplica estas instruções em todos os orçamentos, transcrições de áudio e leitura de plantas. Altere os padrões para a IA calcular exatamente como a sua marcenaria trabalha:
+                </p>
+
+                <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
+                    <button type="button" class="btn-audio" onclick="aplicarPresetDiretriz('alto_padrao')">✨ Padrão Alto Padrão (MDF 18/15 + Slow)</button>
+                    <button type="button" class="btn-audio" onclick="aplicarPresetDiretriz('economico')">🏷️ Padrão Linha Branca / Reta</button>
+                    <button type="button" class="btn-audio" onclick="aplicarPresetDiretriz('dormitorio')">🛏️ Padrão Dormitórios / Roupeiro</button>
+                    <button type="button" class="btn-audio" onclick="carregarDiretrizes()">🔄 Recarregar Salvas</button>
+                </div>
+
+                <textarea id="campoDiretrizesIa" rows="12" style="font-family:monospace; font-size:13px; line-height:1.6;" placeholder="Carregando diretrizes da oficina..."></textarea>
+                
+                <div style="display:flex; justify-content:flex-end;">
+                    <button id="btnSalvarDiretrizes" onclick="salvarDiretrizes()" style="width:auto; padding:12px 28px; background:var(--primary);">💾 Salvar Diretrizes no Cérebro da IA</button>
+                </div>
+                <div id="resultadoDiretrizes" class="result-box"></div>
+            </div>
+        </div>
+
         <!-- ABA 4: CANAIS (TELEGRAM & WHATSAPP) -->
         <div id="tab-canais" class="tab-content">
             <div class="grid">
@@ -352,6 +424,7 @@
             document.getElementById('tab-' + tab).classList.add('active');
             if(tab === 'dashboard') carregarDashboard();
             if(tab === 'estoque') carregarInsumos();
+            if(tab === 'diretrizes') carregarDiretrizes();
         }
 
         // Carregar Dashboard & Esteira
@@ -402,8 +475,9 @@
                                 <option value="cancelado">Cancelado</option>
                             </select>
                         </td>
-                        <td style="display:flex; gap:6px;">
-                            <a href="/api/web/pdf/${o.id}" target="_blank" style="color:var(--primary); font-weight:600; text-decoration:none;"><button style="width:auto; padding:4px 8px; font-size:11px;">📄 PDF</button></a>
+                        <td style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <a href="/api/web/pdf/${o.id}" target="_blank" style="text-decoration:none;"><button style="width:auto; padding:4px 8px; font-size:11px;">📄 PDF</button></a>
+                            <a href="/api/web/orcamentos/${o.id}/ordem-servico" target="_blank" style="text-decoration:none;"><button style="width:auto; padding:4px 8px; font-size:11px; background:#1E293B;">🔨 Ficha OS</button></a>
                             <button onclick="copiarPedidoMadeireira('${o.id}')" style="width:auto; padding:4px 8px; font-size:11px; background:var(--accent);">📋 Compras</button>
                         </td>
                     `;
@@ -651,6 +725,9 @@
                     if(data.orcamentoId) {
                         ultimoOrcamentoId = data.orcamentoId;
                         document.getElementById('btnPdf').href = '/api/web/pdf/' + data.orcamentoId;
+                        if(document.getElementById('btnOs')) {
+                            document.getElementById('btnOs').href = '/api/web/orcamentos/' + data.orcamentoId + '/ordem-servico';
+                        }
                         pdfBox.style.display = 'flex';
                     }
                 }
@@ -696,10 +773,189 @@
             }
         }
 
+        let ultimoProjetoExtraido = null;
+
+        // Diretrizes da Marcenaria (ZFit)
+        async function carregarDiretrizes() {
+            try {
+                const res = await fetch('/api/web/diretrizes');
+                const data = await res.json();
+                if (data.diretrizes) {
+                    document.getElementById('campoDiretrizesIa').value = data.diretrizes;
+                }
+            } catch (e) {
+                console.error('Erro ao carregar diretrizes:', e);
+            }
+        }
+
+        async function salvarDiretrizes() {
+            const texto = document.getElementById('campoDiretrizesIa').value.trim();
+            const resBox = document.getElementById('resultadoDiretrizes');
+            const btn = document.getElementById('btnSalvarDiretrizes');
+            if (!texto) return alert('O texto das diretrizes não pode estar vazio.');
+
+            btn.disabled = true;
+            btn.innerText = 'Salvando no banco...';
+            resBox.style.display = 'block';
+            resBox.innerText = 'Atualizando perfil mestre no Supabase...';
+
+            try {
+                const res = await fetch('/api/web/diretrizes', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ diretrizes: texto })
+                });
+                const data = await res.json();
+                if (data.ok) {
+                    resBox.innerText = '✅ Diretrizes da oficina salvas com sucesso! A IA já está usando estas regras nos cálculos.';
+                } else {
+                    resBox.innerText = 'Erro: ' + (data.erro || 'Falha ao salvar');
+                }
+            } catch (e) {
+                resBox.innerText = 'Erro ao salvar diretrizes: ' + e;
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '💾 Salvar Diretrizes no Cérebro da IA';
+            }
+        }
+
+        function aplicarPresetDiretriz(tipo) {
+            const campo = document.getElementById('campoDiretrizesIa');
+            if (tipo === 'alto_padrao') {
+                campo.value = `PADRÕES CONSTRUTIVOS DE ALTO PADRÃO:
+- Caixaria em MDF 15mm ou 18mm Branco TX ou textura amadeirada.
+- Frentes de gaveta e portas em MDF 18mm com fita de borda de 1mm em todos os 4 lados.
+- Gavetas: corrediças telescópicas reforçadas ou ocultas slow motion; laterais de MDF 15mm.
+- Portas: dobradiças 35mm com amortecimento integrado (sistema slow motion).
+- Fundo: MDF 6mm com canal de encaixe ranhurado de 6mm.
+- Travamento estrutural com réguas duplas superiores de 100mm.
+- Ferragens ocultas e acabamento impecável sem parafusos aparentes.`;
+            } else if (tipo === 'economico') {
+                campo.value = `PADRÕES CONSTRUTIVOS LINHA BRANCA / ECONÔMICA:
+- Caixaria completa e frentes em MDF 15mm Branco TX.
+- Fita de borda 22mm x 0.45mm colada na borda frontal das caixas e 4 lados das portas.
+- Gavetas: corrediças telescópicas padrão 45cm.
+- Portas: dobradiças 35mm com calço fixo ou amortecedor simples.
+- Fundo: MDF 6mm branco pregado ou parafusado com canal.
+- Puxadores padrão perfil de alumínio 128mm ou tipo cava.`;
+            } else if (tipo === 'dormitorio') {
+                campo.value = `PADRÕES CONSTRUTIVOS PARA DORMITÓRIOS & CLOSETS:
+- Caixaria interna em MDF 15mm Branco TX ou Carvalho Linheiro.
+- Portas de correr com trilho de alumínio superior e inferior com sistema anti-descarrilamento.
+- Divisórias internas com espessura de 15mm a cada 80cm para evitar empenamento de prateleiras.
+- Gavetas internas com frentes rebaixadas e puxador cava usinado.
+- Cabideiros em tubo oblongo cromado com suporte lateral reforçado.
+- Fundo 6mm ranhurado para proteção contra umidade da parede.`;
+            }
+        }
+
+        // Leitura de Projeto de Engenharia / Arquitetura
+        async function enviarProjetoArquitetura() {
+            const fileInput = document.getElementById('arquivoProjeto');
+            if (!fileInput.files || fileInput.files.length === 0) return alert('Selecione uma planta ou projeto em PDF ou imagem.');
+            const btn = document.getElementById('btnAnalisarProjeto');
+            const statusEl = document.getElementById('resultadoProjetoStatus');
+            const avisosEl = document.getElementById('resultadoProjetoAvisos');
+            const areaModulos = document.getElementById('areaRevisaoModulos');
+
+            btn.disabled = true;
+            btn.innerText = 'Lendo Projeto com IA (Gemini 3.8)...';
+            statusEl.innerText = 'Extraindo medidas, cotas e módulos sob medida...';
+            avisosEl.style.display = 'none';
+            areaModulos.style.display = 'none';
+
+            try {
+                const form = new FormData();
+                form.append('arquivo', fileInput.files[0]);
+                const res = await fetch('/api/web/projeto-arquitetura', { method: 'POST', body: form });
+                const data = await res.json();
+
+                if (!data.ehProjetoValido || !data.modulos || data.modulos.length === 0) {
+                    statusEl.innerText = '⚠️ Atenção: ' + (data.mensagemAoMarceneiro || 'Não foi possível identificar móveis sob medida nesta prancha.');
+                    return;
+                }
+
+                ultimoProjetoExtraido = data;
+                statusEl.innerText = `✅ Sucesso! Projeto analisado: ${data.resumoGeral || 'Projeto de Marcenaria'}`;
+
+                if (data.avisosTecnicos && data.avisosTecnicos.length > 0) {
+                    avisosEl.style.display = 'block';
+                    avisosEl.innerText = '🔍 Alertas Técnicos da Obra:\n' + data.avisosTecnicos.map(a => '• ' + a).join('\n');
+                }
+
+                const tbody = document.querySelector('#tabelaModulosProjeto tbody');
+                tbody.innerHTML = '';
+                data.modulos.forEach(m => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td><b>${m.ambiente}</b></td>
+                        <td>${m.nome}</td>
+                        <td><b>${(m.larguraM * 100).toFixed(0)} x ${(m.alturaM * 100).toFixed(0)} x ${(m.profundidadeM * 100).toFixed(0)} cm</b></td>
+                        <td>${m.portas}</td>
+                        <td>${m.gavetas}</td>
+                        <td>${m.prateleiras}</td>
+                        <td style="font-size:11px; color:var(--text-muted);">${m.observacoesTecnicas || m.materialSugerido || '-'}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                areaModulos.style.display = 'block';
+            } catch (e) {
+                statusEl.innerText = 'Erro ao processar projeto: ' + e;
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '🔍 Analisar Projeto & Extrair Medidas';
+            }
+        }
+
+        async function converterProjetoEmOrcamento() {
+            if (!ultimoProjetoExtraido) return alert('Analise um projeto primeiro.');
+            const btn = document.getElementById('btnConverterProjeto');
+            const resBox = document.getElementById('resultadoOrcamentoConvertido');
+            const cliente = document.getElementById('projetoClienteNome').value.trim() || 'Cliente do Projeto';
+
+            btn.disabled = true;
+            btn.innerText = '⚡ Calculando custos e gerando orçamento...';
+            resBox.style.display = 'block';
+            resBox.innerText = 'Processando geometria das chapas e margens...';
+
+            try {
+                const res = await fetch('/api/web/projeto-arquitetura/converter', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ cliente: cliente, projeto: ultimoProjetoExtraido })
+                });
+                const data = await res.json();
+                if (data.erro) {
+                    resBox.innerText = 'Erro: ' + data.erro;
+                } else {
+                    resBox.innerText = `🎉 Orçamento #${data.numero} Criado com Sucesso a partir da Planta!\n\n${data.resumo}`;
+                    const linksDiv = document.createElement('div');
+                    linksDiv.style.display = 'flex';
+                    linksDiv.style.gap = '8px';
+                    linksDiv.style.marginTop = '12px';
+                    linksDiv.style.flexWrap = 'wrap';
+                    linksDiv.innerHTML = `
+                        <a href="/api/web/pdf/${data.orcamentoId}" target="_blank" style="text-decoration:none; flex:1;"><button style="background:var(--success);">📄 Baixar PDF do Cliente</button></a>
+                        <a href="/api/web/orcamentos/${data.orcamentoId}/ordem-servico" target="_blank" style="text-decoration:none; flex:1;"><button style="background:#1E293B;">🔨 Baixar Ficha de Corte / OS</button></a>
+                        <button onclick="copiarPedidoMadeireira('${data.orcamentoId}')" style="background:var(--accent); flex:1;">📋 Copiar Lista Madeireira</button>
+                    `;
+                    resBox.appendChild(linksDiv);
+                    carregarDashboard();
+                }
+            } catch (e) {
+                resBox.innerText = 'Falha ao converter projeto: ' + e;
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '⚡ Converter em Orçamento Completo';
+            }
+        }
+
         window.onload = () => {
             initTheme();
             carregarInsumos();
             carregarDashboard();
+            carregarDiretrizes();
         };
     </script>
 </body>

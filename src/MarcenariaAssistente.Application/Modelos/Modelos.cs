@@ -22,6 +22,7 @@ public sealed record Oficina
     public int PrazoPadraoDias { get; init; }
     public string CondicoesPagamento { get; init; } = "";
     public int ValidadeOrcamentoDias { get; init; }
+    public string? DiretrizesIa { get; init; }
 
     public ParametrosPrecificacao Parametros() => new()
     {
@@ -170,4 +171,56 @@ public sealed record DocumentoCliente
     public required string CondicoesPagamento { get; init; }
     public required int ValidadeDias { get; init; }
     public required decimal ValorTotal { get; init; }
+}
+
+// ---------------- Leitura de Projeto de Engenharia / Arquitetura ----------------
+
+public sealed record ModuloProjetoArquitetura
+{
+    public string Ambiente { get; init; } = "";
+    public string Nome { get; init; } = "";
+    public decimal LarguraM { get; init; }
+    public decimal AlturaM { get; init; }
+    public decimal ProfundidadeM { get; init; }
+    public int Portas { get; init; }
+    public int Gavetas { get; init; }
+    public int Prateleiras { get; init; }
+    public string? MaterialSugerido { get; init; }
+    public string? ObservacoesTecnicas { get; init; }
+}
+
+public sealed record ProjetoArquiteturaExtraido
+{
+    public bool EhProjetoValido { get; init; }
+    public string? ResumoGeral { get; init; }
+    public List<ModuloProjetoArquitetura> Modulos { get; init; } = [];
+    public List<string> AvisosTecnicos { get; init; } = [];
+    public string? MensagemAoMarceneiro { get; init; }
+}
+
+// ---------------- Ficha de Corte / Ordem de Serviço da Oficina ----------------
+
+public sealed record PecaCorte
+{
+    public string Descricao { get; init; } = "";
+    public int Quantidade { get; init; }
+    public decimal ComprimentoMm { get; init; }
+    public decimal LarguraMm { get; init; }
+    public decimal EspessuraMm { get; init; }
+    public string FitaBorda { get; init; } = ""; // ex: "1L (Frente)", "4L (Todas as Bordas)", "Sem Fita"
+    public string Material { get; init; } = "";
+    public string? Observacoes { get; init; }
+}
+
+public sealed record OrdemDeServicoOficina
+{
+    public long NumeroOrcamento { get; init; }
+    public string Cliente { get; init; } = "";
+    public string Ambiente { get; init; } = "";
+    public DateOnly Data { get; init; }
+    public int PrazoDias { get; init; }
+    public string NomeOficina { get; init; } = "";
+    public List<PecaCorte> Pecas { get; init; } = [];
+    public List<string> FerragensSeparar { get; init; } = [];
+    public List<string> Checklist { get; init; } = [];
 }

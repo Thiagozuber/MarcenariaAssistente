@@ -11,7 +11,7 @@ namespace MarcenariaAssistente.Infrastructure.Ia;
 public interface ITranscritorAudio
 {
     Task<string?> TranscreverAsync(byte[] audio, string mimeType, CancellationToken ct);
-    Task<PedidoInterpretado?> InterpretarPedidoAsync(string texto, IReadOnlyList<Insumo> catalogo, CancellationToken ct);
+    Task<PedidoInterpretado?> InterpretarPedidoAsync(string texto, IReadOnlyList<Insumo> catalogo, string? diretrizesOficina, CancellationToken ct);
 }
 
 /// <summary>
@@ -70,7 +70,7 @@ public sealed class GroqTranscritor(HttpClient http, IOptions<GroqOptions> opcoe
         }
     }
 
-    public async Task<PedidoInterpretado?> InterpretarPedidoAsync(string texto, IReadOnlyList<Insumo> catalogo, CancellationToken ct)
+    public async Task<PedidoInterpretado?> InterpretarPedidoAsync(string texto, IReadOnlyList<Insumo> catalogo, string? diretrizesOficina, CancellationToken ct)
     {
         var apiKey = opcoes.Value.ApiKey;
         if (string.IsNullOrWhiteSpace(apiKey)) return null;
@@ -81,7 +81,11 @@ public sealed class GroqTranscritor(HttpClient http, IOptions<GroqOptions> opcoe
             foreach (var i in catalogo)
                 sb.Append(i.Id).Append(" | ").Append(i.Categoria).Append(" | ").Append(i.Nome).Append(" | ").Append(i.Unidade).Append(i.Padrao ? " | PADRÃO\n" : "\n");
 
-            var promptSistema = Prompts.Pedido + "\nRESPONDA OBRIGATORIAMENTE APENAS EM JSON VÁLIDO SEGUINDO ESTE SCHEMA EXATO:\n" + Schemas.Pedido;
+            var diretrizesTexto = !string.IsNullOrWhiteSpace(diretrizesOficina)
+                ? $"\n\nDIRETRIZES & PADRÕES CONSTRUTIVOS DESTA OFICINA (SIGA RIGOROSAMENTE):\n{diretrizesOficina}\n"
+                : "";
+
+            var promptSistema = Prompts.Pedido + diretrizesTexto + "\nRESPONDA OBRIGATORIAMENTE APENAS EM JSON VÁLIDO SEGUINDO ESTE SCHEMA EXATO:\n" + Schemas.Pedido;
             var promptUsuario = $"{sb}\n\nPEDIDO DO MARCENEIRO:\n\"\"\"\n{texto}\n\"\"\"";
 
             var corpo = new JsonObject

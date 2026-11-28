@@ -8,7 +8,10 @@ public interface IAssistenteIa
     Task<NotaFiscalExtraida> ExtrairNotaFiscalAsync(byte[] arquivo, string mimeType, CancellationToken ct);
 
     Task<PedidoInterpretado> InterpretarPedidoAsync(string? texto, byte[]? audio, string? audioMimeType,
-        IReadOnlyList<Insumo> catalogo, CancellationToken ct);
+        IReadOnlyList<Insumo> catalogo, string? diretrizesOficina, CancellationToken ct);
+
+    Task<ProjetoArquiteturaExtraido> InterpretarProjetoArquiteturaAsync(byte[] arquivo, string mimeType,
+        IReadOnlyList<Insumo> catalogo, string? diretrizesOficina, CancellationToken ct);
 }
 
 public interface IRepositorio
@@ -36,6 +39,7 @@ public interface IRepositorio
 public interface IGeradorPdf
 {
     byte[] GerarOrcamentoCliente(DocumentoCliente documento);
+    byte[] GerarOrdemDeServico(OrcamentoSalvo orcamento, Oficina oficina);
 }
 
 public interface IBaixadorLogo

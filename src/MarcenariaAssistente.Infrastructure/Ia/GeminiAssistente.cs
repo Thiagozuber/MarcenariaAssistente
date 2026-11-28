@@ -34,7 +34,7 @@ public sealed class GeminiAssistente(
     }
 
     public async Task<PedidoInterpretado> InterpretarPedidoAsync(string? texto, byte[]? audio, string? audioMimeType,
-        IReadOnlyList<Insumo> catalogo, CancellationToken ct)
+        IReadOnlyList<Insumo> catalogo, string? diretrizesOficina, CancellationToken ct)
     {
         string? transcricaoGroq = null;
         if (audio is not null)
@@ -52,7 +52,7 @@ public sealed class GeminiAssistente(
         // O Groq responde em ~400ms e evita os timeouts do Gemini!
         if (!string.IsNullOrWhiteSpace(texto) && audio is null)
         {
-            var interpretadoGroq = await transcritorAudio.InterpretarPedidoAsync(texto, catalogo, ct);
+            var interpretadoGroq = await transcritorAudio.InterpretarPedidoAsync(texto, catalogo, diretrizesOficina, ct);
             if (interpretadoGroq is not null && interpretadoGroq.EhPedidoDeOrcamento && interpretadoGroq.Modulos.Count > 0)
             {
                 if (transcricaoGroq is not null && string.IsNullOrWhiteSpace(interpretadoGroq.Transcricao))
@@ -71,6 +71,11 @@ public sealed class GeminiAssistente(
               .Append(i.Padrao ? " | PADRÃO" : "").Append('\n');
         if (catalogo.Count == 0) sb.Append("(vazio)\n");
 
+        if (!string.IsNullOrWhiteSpace(diretrizesOficina))
+        {
+            sb.Append("\nDIRETRIZES & PADRÕES CONSTRUTIVOS DA OFICINA:\n").Append(diretrizesOficina).Append('\n');
+        }
+
         var partes = new JsonArray { new JsonObject { ["text"] = sb.ToString() } };
         if (audio is not null)
         {
@@ -87,6 +92,24 @@ public sealed class GeminiAssistente(
             return resultado with { Transcricao = transcricaoGroq };
         }
         return resultado;
+    }
+
+    public async Task<ProjetoArquiteturaExtraido> InterpretarProjetoArquiteturaAsync(
+        byte[] arquivo, string mimeType, IReadOnlyList<Insumo> catalogo, string? diretrizesOficina, CancellationToken ct)
+    {
+        var sb = new StringBuilder("Analise esta prancha / planta baixa / corte técnico de arquitetura ou engenharia.\n");
+        if (!string.IsNullOrWhiteSpace(diretrizesOficina))
+        {
+            sb.Append("\nDIRETRIZES TÉCNICAS DA MARCENARIA:\n").Append(diretrizesOficina).Append('\n');
+        }
+
+        var partes = new JsonArray
+        {
+            new JsonObject { ["text"] = sb.ToString() },
+            Inline(arquivo, mimeType)
+        };
+
+        return await GerarAsync<ProjetoArquiteturaExtraido>(Prompts.ProjetoArquitetura, partes, Schemas.ProjetoArquitetura, ct);
     }
 
     private static JsonObject Inline(byte[] dados, string mime) =>

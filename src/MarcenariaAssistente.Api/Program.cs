@@ -257,6 +257,65 @@ app.MapGet("/api/web/pdf/{id:guid}", async (Guid id, OrcamentoService orcService
     return Results.File(r.Value.Pdf, "application/pdf", $"Orcamento-{r.Value.Orcamento.Numero}.pdf");
 });
 
+app.MapGet("/api/web/orcamentos/{id:guid}/ordem-servico", async (Guid id, OrcamentoService orcService, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var r = await orcService.GerarOrdemDeServicoPdfAsync(oficinaId, id, ct);
+    if (r is null) return Results.NotFound();
+    return Results.File(r.Value.Pdf, "application/pdf", $"OrdemServico-{r.Value.Orcamento.Numero}.pdf");
+});
+
+app.MapGet("/api/web/diretrizes", async (IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var oficina = await repo.ObterOficinaAsync(oficinaId, ct);
+    return Results.Ok(new { diretrizes = oficina.DiretrizesIa });
+});
+
+app.MapPost("/api/web/diretrizes", async (HttpContext ctx, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var diretrizes = json?["diretrizes"]?.GetValue<string>();
+    if (string.IsNullOrWhiteSpace(diretrizes)) return Results.BadRequest(new { erro = "Diretrizes não podem estar vazias." });
+    await repo.AtualizarOficinaAsync(oficinaId, new Dictionary<string, object?> { ["diretrizes_ia"] = diretrizes.Trim() }, ct);
+    return Results.Ok(new { ok = true, mensagem = "Diretrizes atualizadas com sucesso!" });
+});
+
+app.MapPost("/api/web/projeto-arquitetura", async (HttpRequest req, IAssistenteIa ia, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    if (!req.HasFormContentType || req.Form.Files.Count == 0) return Results.BadRequest(new { erro = "Envie uma foto ou PDF do projeto arquitetônico." });
+    var file = req.Form.Files[0];
+    using var ms = new MemoryStream();
+    await file.CopyToAsync(ms, ct);
+    var bytes = ms.ToArray();
+    var mime = file.ContentType;
+
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var oficina = await repo.ObterOficinaAsync(oficinaId, ct);
+    var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
+
+    var projetoExtraido = await ia.InterpretarProjetoArquiteturaAsync(bytes, mime, catalogo, oficina.DiretrizesIa, ct);
+    return Results.Ok(projetoExtraido);
+});
+
+app.MapPost("/api/web/projeto-arquitetura/converter", async (HttpContext ctx, OrcamentoService orcService, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var cliente = json?["cliente"]?.GetValue<string>() ?? "Cliente";
+    var projetoNode = json?["projeto"];
+    if (projetoNode is null) return Results.BadRequest(new { erro = "Dados do projeto ausentes." });
+
+    var projetoExtraido = System.Text.Json.JsonSerializer.Deserialize<ProjetoArquiteturaExtraido>(projetoNode.ToJsonString(), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+    if (projetoExtraido is null || projetoExtraido.Modulos.Count == 0) return Results.BadRequest(new { erro = "Nenhum módulo para converter." });
+
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var orc = await orcService.CriarOrcamentoDeProjetoArquiteturaAsync(oficinaId, null, cliente, projetoExtraido, ct);
+    var of = await repo.ObterOficinaAsync(oficinaId, ct);
+    var resumo = Formatacao.ResumoInterno(orc, of).Replace("<b>", "").Replace("</b>", "").Replace("<i>", "").Replace("</i>", "");
+    return Results.Ok(new { orcamentoId = orc.Id, numero = orc.Numero, resumo, precoFinal = orc.PrecoFinal });
+});
+
 app.MapPost("/api/web/nota-fiscal", async (HttpRequest req, IAssistenteIa ia, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
 {
     if (!req.HasFormContentType || req.Form.Files.Count == 0) return Results.BadRequest(new { erro = "Envie um arquivo." });
