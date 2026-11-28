@@ -47,8 +47,61 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
             ValorTotal = orc.PrecoFinal,
         };
         var bytes = pdf.GerarOrcamentoCliente(doc);
-        if (orc.Status == "rascunho") await repo.AtualizarStatusOrcamentoAsync(orc.Id, "gerado", ct);
+        if (orc.Status == "rascunho") await repo.AtualizarStatusOrcamentoAsync(orc.Id, "enviado", ct);
         return (bytes, orc);
+    }
+
+    public async Task<(string NovoStatus, string? AvisoEstoque)> AlterarStatusAsync(Guid oficinaId, Guid orcamentoId, string novoStatus, CancellationToken ct)
+    {
+        var orc = await repo.ObterOrcamentoAsync(oficinaId, orcamentoId, ct);
+        if (orc is null) throw new InvalidOperationException("Orçamento não encontrado.");
+
+        var statusAnterior = orc.Status;
+        await repo.AtualizarStatusOrcamentoAsync(orcamentoId, novoStatus, ct);
+
+        string? avisoEstoque = null;
+
+        // Se foi aprovado agora, realiza a baixa automática no estoque!
+        if (novoStatus == "aprovado" && statusAnterior != "aprovado" && statusAnterior != "em_producao" && statusAnterior != "pronto" && statusAnterior != "entregue")
+        {
+            var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
+            var itensAbaixoMinimo = new List<string>();
+
+            foreach (var mat in orc.Calculo.Materiais)
+            {
+                var insumo = catalogo.FirstOrDefault(i => i.Nome.Equals(mat.Item, StringComparison.OrdinalIgnoreCase));
+                if (insumo is not null)
+                {
+                    await repo.RegistrarMovimentacaoEstoqueAsync(oficinaId, insumo.Id, orcamentoId, "saida_projeto", mat.Quantidade, $"Baixa automática - Orçamento #{orc.Numero} ({orc.ClienteNome})", ct);
+                    
+                    var saldoRestante = insumo.QuantidadeEstoque - mat.Quantidade;
+                    if (saldoRestante <= insumo.EstoqueMinimo && insumo.EstoqueMinimo > 0)
+                    {
+                        itensAbaixoMinimo.Add($"{insumo.Nome} (restam {saldoRestante:0.##} {insumo.Unidade}, mínimo: {insumo.EstoqueMinimo})");
+                    }
+                }
+            }
+
+            if (itensAbaixoMinimo.Count > 0)
+            {
+                avisoEstoque = "⚠️ Materiais abaixo do estoque mínimo após a baixa:\n" + string.Join("\n", itensAbaixoMinimo.Select(i => "• " + i));
+            }
+        }
+        // Se foi cancelado após ter sido aprovado, estorna os materiais
+        else if (novoStatus == "cancelado" && (statusAnterior == "aprovado" || statusAnterior == "em_producao"))
+        {
+            var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
+            foreach (var mat in orc.Calculo.Materiais)
+            {
+                var insumo = catalogo.FirstOrDefault(i => i.Nome.Equals(mat.Item, StringComparison.OrdinalIgnoreCase));
+                if (insumo is not null)
+                {
+                    await repo.RegistrarMovimentacaoEstoqueAsync(oficinaId, insumo.Id, orcamentoId, "estorno", mat.Quantidade, $"Estorno por cancelamento - Orçamento #{orc.Numero}", ct);
+                }
+            }
+        }
+
+        return (novoStatus, avisoEstoque);
     }
 
     /// <summary>Converte a interpretação da IA em projeto calculável, validando os ids contra o catálogo real.</summary>
@@ -184,7 +237,10 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
         if (pedido.Transcricao is not null && audio is not null)
             respostas.Add(RespostaSaida.Texto($"🎙️ <i>{Formatacao.H(pedido.Transcricao)}</i>"));
         respostas.Add(RespostaSaida.Texto(Formatacao.ResumoInterno(orc, oficina),
-            new Botao("📄 Gerar PDF do cliente", $"orc:g:{orc.Id}"), new Botao("🗑️ Cancelar", $"orc:x:{orc.Id}")));
+            new Botao("📄 PDF do cliente", $"orc:g:{orc.Id}"),
+            new Botao("📋 Pedido Madeireira", $"orc:m:{orc.Id}"),
+            new Botao("✅ Aprovar (Baixa Estoque)", $"orc:st:aprovado:{orc.Id}"),
+            new Botao("🗑️ Cancelar", $"orc:st:cancelado:{orc.Id}")));
         return respostas;
     }
 
@@ -215,6 +271,28 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
                 var (bytes, orc) = r.Value;
                 var nome = $"Orcamento-{orc.Numero}-{Arquivo(orc.ClienteNome)}.pdf";
                 return [new RespostaSaida { Documento = bytes, NomeDocumento = nome, TextoHtml = $"📄 Orçamento #{orc.Numero} pronto para encaminhar ao cliente." }];
+            }
+            case ("orc", "m"):
+            {
+                var orc = await repo.ObterOrcamentoAsync(op.OficinaId, id, ct);
+                if (orc is null) return [RespostaSaida.Texto("Orçamento não encontrado.")];
+                var of = await repo.ObterOficinaAsync(op.OficinaId, ct);
+                var pedidoTexto = Formatacao.GerarPedidoMadeireiraTexto(orc, of);
+                return [RespostaSaida.Texto($"📋 <b>Pedido para Madeireira (copie e envie no WhatsApp):</b>\n\n<pre>{Formatacao.H(pedidoTexto)}</pre>")];
+            }
+            case ("orc", "st"):
+            {
+                // formato: orc:st:<status>:<id>
+                var partesSub = acao.Split(':');
+                if (partesSub.Length == 4 && Guid.TryParse(partesSub[3], out var orcId))
+                {
+                    var novoStatus = partesSub[2];
+                    var (st, aviso) = await orcamentos.AlterarStatusAsync(op.OficinaId, orcId, novoStatus, ct);
+                    var msgRetorno = $"Status do orçamento atualizado para <b>{st.ToUpper()}</b>.";
+                    if (!string.IsNullOrWhiteSpace(aviso)) msgRetorno += $"\n\n{aviso}";
+                    return [RespostaSaida.Texto(msgRetorno)];
+                }
+                return [RespostaSaida.Texto("Ação de status inválida.")];
             }
             case ("orc", "x"):
                 await repo.AtualizarStatusOrcamentoAsync(id, "cancelado", ct);

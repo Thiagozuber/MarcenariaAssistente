@@ -55,4 +55,46 @@ public static class Formatacao
         }
         return sb.ToString();
     }
+
+    public static string GerarPedidoMadeireiraTexto(OrcamentoSalvo o, Oficina of)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"📦 *Pedido de Materiais - {of.Nome}*");
+        sb.AppendLine($"Projeto: Orçamento #{o.Numero} - Cliente: {o.ClienteNome}");
+        sb.AppendLine($"Ambiente: {o.Projeto.Ambiente}");
+        sb.AppendLine("------------------------------------");
+
+        var materiais = o.Calculo.Materiais;
+        var chapas = materiais.Where(m => m.Unidade == "chapa").ToList();
+        var fitas = materiais.Where(m => m.Unidade == "metro").ToList();
+        var ferragens = materiais.Where(m => m.Unidade is "un" or "par").ToList();
+        var outros = materiais.Where(m => m.Unidade is not "chapa" and not "metro" and not "un" and not "par").ToList();
+
+        if (chapas.Count > 0)
+        {
+            sb.AppendLine("\n🪵 *Chapas de MDF:*");
+            foreach (var c in chapas) sb.AppendLine($"• {Num(c.Quantidade)} un - {c.Item}");
+        }
+
+        if (fitas.Count > 0)
+        {
+            sb.AppendLine("\n🎗️ *Fita de Borda:*");
+            foreach (var f in fitas) sb.AppendLine($"• {Num(f.Quantidade)} m - {f.Item}");
+        }
+
+        if (ferragens.Count > 0)
+        {
+            sb.AppendLine("\n🔩 *Ferragens & Acessórios:*");
+            foreach (var fe in ferragens) sb.AppendLine($"• {Num(fe.Quantidade)} {fe.Unidade} - {fe.Item}");
+        }
+
+        if (outros.Count > 0)
+        {
+            sb.AppendLine("\n🧰 *Outros:*");
+            foreach (var ou in outros) sb.AppendLine($"• {ou.Item}");
+        }
+
+        sb.AppendLine("\nFavor confirmar disponibilidade e prazo de entrega. Obrigado!");
+        return sb.ToString();
+    }
 }

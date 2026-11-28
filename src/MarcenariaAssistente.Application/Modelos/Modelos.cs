@@ -43,6 +43,8 @@ public sealed record Insumo
     public string Unidade { get; init; } = "";
     public decimal? EspessuraMm { get; init; }
     public decimal PrecoCusto { get; init; }
+    public decimal QuantidadeEstoque { get; init; }
+    public decimal EstoqueMinimo { get; init; }
     public bool Padrao { get; init; }
     public DateTimeOffset AtualizadoEm { get; init; }
 

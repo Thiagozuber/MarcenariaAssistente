@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MarcenariaAssistente - Painel Inteligente</title>
+    <title>MarcenariaAssistente - ERP & IA para Marcenaria</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
@@ -25,6 +25,7 @@
             --success: #10B981;
             --warning: #F59E0B;
             --danger: #EF4444;
+            --purple: #8B5CF6;
         }
 
         body.dark-mode {
@@ -45,7 +46,7 @@
 
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); line-height: 1.5; transition: background-color 0.2s, color 0.2s; }
-        .container { max-width: 1080px; margin: 0 auto; padding: 24px; }
+        .container { max-width: 1180px; margin: 0 auto; padding: 24px; }
         
         /* Header */
         header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
@@ -87,20 +88,26 @@
         tr:hover { background: var(--table-hover); }
         
         .badge { background: rgba(16, 185, 129, 0.15); color: var(--success); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
+        .badge-warning { background: rgba(245, 158, 11, 0.15); color: var(--warning); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
+        .badge-danger { background: rgba(239, 68, 68, 0.15); color: var(--danger); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
         .badge-primary { background: rgba(25, 118, 210, 0.15); color: var(--primary); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
+        .badge-purple { background: rgba(139, 92, 246, 0.15); color: var(--purple); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
 
         /* Audio Recorder button */
         .audio-bar { display: flex; gap: 8px; margin-bottom: 12px; }
         .btn-audio { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; width: auto; cursor: pointer; display: flex; align-items: center; gap: 6px; }
         .btn-audio.recording { background: var(--danger); color: white; border-color: var(--danger); animation: pulse 1.5s infinite; }
         @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+
+        /* Modal / Copiar */
+        .copy-box { background: var(--box-bg); padding: 12px; border-radius: 8px; border: 1px solid var(--border); font-family: monospace; font-size: 13px; margin: 12px 0; white-space: pre-wrap; max-height: 200px; overflow-y: auto; }
     </style>
 </head>
 <body>
     <div class="container">
         <header>
             <div class="logo-area">
-                <div class="logo">📐 MarcenariaAssistente</div>
+                <div class="logo">📐 MarcenariaAssistente ERP</div>
                 <span class="badge">● Online (Render)</span>
             </div>
             <div class="header-actions">
@@ -110,10 +117,11 @@
 
         <!-- Abas -->
         <div class="nav-tabs">
-            <button class="tab-btn active" onclick="switchTab('orcamentos')">📝 Orçamentos (Groq Turbo)</button>
-            <button class="tab-btn" onclick="switchTab('dashboard')">📊 Dashboard & Análise</button>
-            <button class="tab-btn" onclick="switchTab('insumos')">📋 Catálogo de Insumos</button>
+            <button class="tab-btn active" onclick="switchTab('orcamentos')">📝 Novo Orçamento</button>
+            <button class="tab-btn" onclick="switchTab('dashboard')">📊 Esteira de Produção & Dashboard</button>
+            <button class="tab-btn" onclick="switchTab('estoque')">🪵 Gestão de Estoque</button>
             <button class="tab-btn" onclick="switchTab('canais')">📱 Telegram & WhatsApp</button>
+            <button class="tab-btn" onclick="switchTab('mcp')">⚡ Conectar Agentes IA (MCP)</button>
         </div>
 
         <!-- ABA 1: ORÇAMENTOS -->
@@ -122,18 +130,19 @@
                 <!-- Criar Orçamento -->
                 <div class="card">
                     <div class="card-title"><span>📝 Novo Orçamento com IA</span></div>
-                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Descreva o móvel por texto ou grave um áudio (Groq Whisper):</p>
+                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Descreva o móvel por texto ou grave um áudio com o microfone:</p>
                     
                     <div class="audio-bar">
-                        <button type="button" class="btn-audio" id="btnGravarAudio" onclick="toggleGravacaoAudio('pedidoTexto')">🎙️ Gravar Áudio</button>
+                        <button type="button" class="btn-audio" id="btnGravarAudio" onclick="toggleGravacaoAudio('pedidoTexto')">🎙️ Gravar Áudio (Groq Whisper)</button>
                         <span id="statusAudio" style="font-size:12px; color:var(--text-muted); display:flex; align-items:center;"></span>
                     </div>
 
                     <textarea id="pedidoTexto" rows="5" placeholder="Ex: Balcão de cozinha 2m x 85cm com 55cm de profundidade, 2 portas e 3 gavetas, MDF branco 15mm, 2 dias de diária, cliente Sr. Carlos"></textarea>
-                    <button id="btnOrcamento" onclick="gerarOrcamento()">⚡ Calcular Orçamento (Groq Turbo)</button>
+                    <button id="btnOrcamento" onclick="gerarOrcamento()">⚡ Calcular Orçamento Instantâneo</button>
                     <div id="resultadoOrcamento" class="result-box"></div>
-                    <div id="pdfDownload" style="display:none; margin-top:12px;">
-                        <a id="btnPdf" href="#" target="_blank" style="text-decoration:none;"><button style="background:var(--success);">📄 Baixar PDF do Cliente</button></a>
+                    <div id="pdfDownload" style="display:none; margin-top:12px; display:flex; gap:8px;">
+                        <a id="btnPdf" href="#" target="_blank" style="text-decoration:none; flex:1;"><button style="background:var(--success);">📄 PDF do Cliente</button></a>
+                        <button id="btnMadeireiraNovo" onclick="copiarPedidoMadeireira(ultimoOrcamentoId)" style="background:var(--accent); flex:1;">📋 Copiar P/ Madeireira</button>
                     </div>
                 </div>
 
@@ -148,15 +157,15 @@
             </div>
         </div>
 
-        <!-- ABA 2: DASHBOARD -->
+        <!-- ABA 2: DASHBOARD & ESTEIRA DE PRODUÇÃO -->
         <div id="tab-dashboard" class="tab-content">
             <div class="stats-grid">
                 <div class="stat-card">
-                    <div class="stat-label">Orçamentos Gerados</div>
+                    <div class="stat-label">Total de Projetos</div>
                     <div class="stat-value" id="dashTotalOrcamentos">0</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-label">Faturamento Estimado</div>
+                    <div class="stat-label">Faturamento Total</div>
                     <div class="stat-value" id="dashFaturamento">R$ 0,00</div>
                 </div>
                 <div class="stat-card">
@@ -164,30 +173,35 @@
                     <div class="stat-value" style="color:var(--success);" id="dashLucro">R$ 0,00</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-label">Insumos Cadastrados</div>
-                    <div class="stat-value" id="dashTotalInsumos">0</div>
+                    <div class="stat-label">Materiais em Alerta</div>
+                    <div class="stat-value" style="color:var(--danger);" id="dashAlertasEstoque">0</div>
                 </div>
             </div>
 
             <div class="card">
-                <div class="card-title"><span>🗂️ Últimos Orçamentos Emitidos</span></div>
-                <table id="tabelaUltimosOrcamentos">
-                    <thead>
-                        <tr><th>#</th><th>Cliente</th><th>Data</th><th>Valor Final</th><th>Status</th><th>Ação</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Carregando...</td></tr>
-                    </tbody>
-                </table>
+                <div class="card-title">
+                    <span>🗂️ Esteira de Produção & Status dos Orçamentos</span>
+                    <button onclick="carregarDashboard()" style="width:auto; padding:6px 14px; font-size:12px; background:var(--primary);">Atualizar</button>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table id="tabelaUltimosOrcamentos">
+                        <thead>
+                            <tr><th>#</th><th>Cliente</th><th>Data</th><th>Valor</th><th>Status Atual</th><th>Mudar Status</th><th>Ações Rápidas</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Carregando esteira...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
 
-        <!-- ABA 3: CATÁLOGO DE INSUMOS MULTIMÍDIA -->
-        <div id="tab-insumos" class="tab-content">
+        <!-- ABA 3: GESTÃO DE ESTOQUE INTELIGENTE -->
+        <div id="tab-estoque" class="tab-content">
             <div class="grid">
-                <!-- Cadastro Rápido Multimídia -->
+                <!-- Cadastro e Ajuste de Estoque -->
                 <div class="card">
-                    <div class="card-title"><span>➕ Cadastrar / Atualizar Insumo</span></div>
+                    <div class="card-title"><span>➕ Cadastrar / Ajustar Estoque</span></div>
                     <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Cadastre por formulário ou por áudio falando o preço:</p>
                     
                     <div class="audio-bar">
@@ -195,7 +209,7 @@
                         <span id="statusAudioInsumo" style="font-size:12px; color:var(--text-muted); display:flex; align-items:center;"></span>
                     </div>
 
-                    <input type="text" id="insumoNome" placeholder="Nome do Insumo (Ex: MDF Amadeirado Louro Freijó 18mm)">
+                    <input type="text" id="insumoNome" placeholder="Nome do Insumo (Ex: MDF Branco TX 15mm)">
                     <div style="display:flex; gap:8px;">
                         <select id="insumoCategoria">
                             <option value="chapa">Chapa (MDF/MDP)</option>
@@ -213,24 +227,28 @@
                             <option value="par">Par</option>
                         </select>
                     </div>
-                    <input type="number" id="insumoPreco" step="0.01" placeholder="Preço de custo em R$ (Ex: 320.00)">
-                    <button onclick="cadastrarInsumoManual()">💾 Salvar Insumo no Banco</button>
+                    <div style="display:flex; gap:8px;">
+                        <input type="number" id="insumoPreco" step="0.01" placeholder="Preço de Custo (R$)">
+                        <input type="number" id="insumoQtdEstoque" step="0.1" placeholder="Qtd em Estoque">
+                        <input type="number" id="insumoMinimo" step="0.1" placeholder="Estoque Mínimo">
+                    </div>
+                    <button onclick="cadastrarInsumoManual()">💾 Salvar no Estoque</button>
                     <div id="resultadoInsumoManual" class="result-box"></div>
                 </div>
 
-                <!-- Tabela de Insumos -->
+                <!-- Lista de Estoque & Alertas -->
                 <div class="card">
                     <div class="card-title">
-                        <span>📋 Preços de Custo Atuais</span>
+                        <span>🪵 Níveis de Estoque na Oficina</span>
                         <button onclick="carregarInsumos()" style="width:auto; padding:6px 14px; font-size:12px; background:var(--primary);">Atualizar</button>
                     </div>
-                    <div style="overflow-x:auto; max-height: 400px;">
+                    <div style="overflow-x:auto; max-height: 440px;">
                         <table id="tabelaInsumos">
                             <thead>
-                                <tr><th>Insumo</th><th>Categoria</th><th>Unidade</th><th>Preço de Custo</th></tr>
+                                <tr><th>Insumo</th><th>Cat.</th><th>Preço</th><th>Estoque</th><th>Mínimo</th><th>Status</th></tr>
                             </thead>
                             <tbody>
-                                <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Carregando...</td></tr>
+                                <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Carregando estoque...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -238,7 +256,7 @@
             </div>
         </div>
 
-        <!-- ABA 4: CANAIS -->
+        <!-- ABA 4: CANAIS (TELEGRAM & WHATSAPP) -->
         <div id="tab-canais" class="tab-content">
             <div class="grid">
                 <div class="card">
@@ -263,9 +281,55 @@
             </div>
         </div>
 
+        <!-- ABA 5: CONECTAR MCP (MODEL CONTEXT PROTOCOL) -->
+        <div id="tab-mcp" class="tab-content">
+            <div class="card">
+                <div class="card-title"><span>⚡ Conectar Agentes IA Externos (Claude, ChatGPT, Antigravity)</span></div>
+                <p style="font-size:14px; color:var(--text-muted); margin-bottom:16px;">O <b>MarcenariaAssistente</b> expõe nativamente um servidor <b>Model Context Protocol (MCP)</b> compatível com Claude Desktop, ChatGPT e agentes Antigravity. Com isso, sua IA pode criar orçamentos, ajustar estoques e alterar status de produção automaticamente!</p>
+                
+                <div style="background:var(--box-bg); padding:16px; border-radius:10px; margin-bottom:16px; border:1px solid var(--border);">
+                    <div style="font-weight:600; font-size:14px; margin-bottom:8px;">Configuração do Claude Desktop / Antigravity (<code>mcp.json</code>):</div>
+                    <pre style="font-family:monospace; font-size:12px; overflow-x:auto;">{
+  "mcpServers": {
+    "marcenaria": {
+      "url": "https://marcenariaassistente.onrender.com/mcp",
+      "headers": {
+        "Authorization": "Bearer SEU_MCP_API_KEY"
+      }
+    }
+  }
+}</pre>
+                </div>
+
+                <div class="grid">
+                    <div style="background:var(--surface); border:1px solid var(--border); padding:14px; border-radius:8px;">
+                        <b style="color:var(--primary);">🛠️ Ferramentas Disponíveis no MCP:</b>
+                        <ul style="font-size:13px; margin-top:8px; padding-left:18px; color:var(--text-muted);">
+                            <li><code>criar_orcamento</code> - Interpreta pedidos e gera orçamentos</li>
+                            <li><code>listar_insumos</code> - Consulta estoque e preços atuais</li>
+                            <li><code>ajustar_estoque_insumo</code> - Atualiza quantidade e estoque mínimo</li>
+                            <li><code>alterar_status_orcamento</code> - Avança produção e debita estoque</li>
+                            <li><code>obter_pedido_madeireira</code> - Gera texto de compras para WhatsApp</li>
+                            <li><code>atualizar_parametros</code> - Ajusta diária e margem de lucro</li>
+                        </ul>
+                    </div>
+                    <div style="background:var(--surface); border:1px solid var(--border); padding:14px; border-radius:8px;">
+                        <b style="color:var(--success);">💡 Exemplos de Comandos para sua IA:</b>
+                        <p style="font-size:13px; margin-top:8px; color:var(--text-muted);">
+                            • <i>"IA, cria um orçamento de um armário de 3 portas para o cliente Roberto"</i><br>
+                            • <i>"Qual é o saldo de MDF Branco 15mm no estoque agora?"</i><br>
+                            • <i>"Aprova o orçamento #3 e me dá o pedido para mandar na madeireira"</i>
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
     </div>
 
     <script>
+        let ultimoOrcamentoId = null;
+
         // Tema Claro / Escuro
         function initTheme() {
             const saved = localStorage.getItem('theme');
@@ -287,35 +351,61 @@
             event.target.classList.add('active');
             document.getElementById('tab-' + tab).classList.add('active');
             if(tab === 'dashboard') carregarDashboard();
-            if(tab === 'insumos') carregarInsumos();
+            if(tab === 'estoque') carregarInsumos();
         }
 
-        // Carregar Dashboard
+        // Carregar Dashboard & Esteira
         async function carregarDashboard() {
             try {
                 const res = await fetch('/api/web/dashboard');
                 const d = await res.json();
                 document.getElementById('dashTotalOrcamentos').innerText = d.totalOrcamentos || 0;
-                document.getElementById('dashTotalInsumos').innerText = d.totalInsumos || 0;
                 document.getElementById('dashFaturamento').innerText = 'R$ ' + Number(d.faturamentoEstimado || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2});
                 document.getElementById('dashLucro').innerText = 'R$ ' + Number(d.lucroEstimado || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2});
 
+                // Carrega orçamentos completos para a esteira
+                const resOrcs = await fetch('/api/web/orcamentos');
+                const orcs = await resOrcs.json();
+
                 const tbody = document.querySelector('#tabelaUltimosOrcamentos tbody');
                 tbody.innerHTML = '';
-                if(!d.ultimosOrcamentos || d.ultimosOrcamentos.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Nenhum orçamento encontrado.</td></tr>';
+                if(!orcs || orcs.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Nenhum orçamento encontrado.</td></tr>';
                     return;
                 }
-                d.ultimosOrcamentos.forEach(o => {
+                
+                orcs.forEach(o => {
                     const tr = document.createElement('tr');
                     const dt = new Date(o.criadoEm).toLocaleDateString('pt-BR');
+                    
+                    let badgeClass = 'badge';
+                    if(o.status === 'aprovado') badgeClass = 'badge-purple';
+                    else if(o.status === 'em_producao') badgeClass = 'badge-primary';
+                    else if(o.status === 'pronto' || o.status === 'entregue') badgeClass = 'badge';
+                    else if(o.status === 'cancelado') badgeClass = 'badge-danger';
+                    else badgeClass = 'badge-warning';
+
                     tr.innerHTML = `
                         <td><b>#${o.numero}</b></td>
                         <td>${o.clienteNome}</td>
                         <td>${dt}</td>
                         <td><b>R$ ${Number(o.precoFinal).toFixed(2)}</b></td>
-                        <td><span class="badge">${o.status}</span></td>
-                        <td><a href="/api/web/pdf/${o.id}" target="_blank" style="color:var(--primary); font-weight:600; text-decoration:none;">📄 PDF</a></td>
+                        <td><span class="${badgeClass}">${o.status.toUpperCase()}</span></td>
+                        <td>
+                            <select onchange="alterarStatus('${o.id}', this.value)" style="padding:4px 8px; font-size:12px; margin:0;">
+                                <option value="" disabled selected>Alterar...</option>
+                                <option value="enviado">Enviado</option>
+                                <option value="aprovado">Aprovado (Baixa)</option>
+                                <option value="em_producao">Em Produção</option>
+                                <option value="pronto">Pronto</option>
+                                <option value="entregue">Entregue</option>
+                                <option value="cancelado">Cancelado</option>
+                            </select>
+                        </td>
+                        <td style="display:flex; gap:6px;">
+                            <a href="/api/web/pdf/${o.id}" target="_blank" style="color:var(--primary); font-weight:600; text-decoration:none;"><button style="width:auto; padding:4px 8px; font-size:11px;">📄 PDF</button></a>
+                            <button onclick="copiarPedidoMadeireira('${o.id}')" style="width:auto; padding:4px 8px; font-size:11px; background:var(--accent);">📋 Compras</button>
+                        </td>
                     `;
                     tbody.appendChild(tr);
                 });
@@ -324,7 +414,39 @@
             }
         }
 
-        // Carregar Insumos
+        // Alterar Status com Baixa de Estoque
+        async function alterarStatus(id, novoStatus) {
+            try {
+                const res = await fetch(`/api/web/orcamentos/${id}/status`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ status: novoStatus })
+                });
+                const d = await res.json();
+                if(d.aviso) alert(d.aviso);
+                carregarDashboard();
+                carregarInsumos();
+            } catch (e) {
+                alert('Erro ao alterar status: ' + e);
+            }
+        }
+
+        // Copiar Lista para Madeireira
+        async function copiarPedidoMadeireira(orcId) {
+            if(!orcId) return alert('Selecione ou gere um orçamento primeiro.');
+            try {
+                const res = await fetch(`/api/web/orcamentos/${orcId}/madeireira`);
+                const d = await res.json();
+                if(d.texto) {
+                    await navigator.clipboard.writeText(d.texto);
+                    alert('📋 Lista de compras copiada para a área de transferência! Cole direto no WhatsApp do vendedor da madeireira.');
+                }
+            } catch (e) {
+                alert('Falha ao obter lista da madeireira: ' + e);
+            }
+        }
+
+        // Carregar Insumos & Estoque
         async function carregarInsumos() {
             try {
                 const res = await fetch('/api/web/insumos');
@@ -332,26 +454,46 @@
                 const tbody = document.querySelector('#tabelaInsumos tbody');
                 tbody.innerHTML = '';
                 if(!dados || dados.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">Nenhum insumo cadastrado.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Nenhum insumo cadastrado.</td></tr>';
                     return;
                 }
+
+                let alertas = 0;
                 dados.forEach(i => {
                     const preco = i.precoCusto ?? i.preco_custo ?? 0;
+                    const estoque = i.quantidadeEstoque ?? i.quantidade_estoque ?? 0;
+                    const minimo = i.estoqueMinimo ?? i.estoque_minimo ?? 0;
+                    
+                    const isAlerta = (estoque <= minimo && minimo > 0);
+                    if(isAlerta) alertas++;
+
                     const tr = document.createElement('tr');
-                    tr.innerHTML = `<td><b>${i.nome}</b></td><td><span class="badge-primary">${i.categoria}</span></td><td>${i.unidade}</td><td><b>R$ ${Number(preco).toFixed(2)}</b></td>`;
+                    tr.innerHTML = `
+                        <td><b>${i.nome}</b></td>
+                        <td><span class="badge-primary">${i.categoria}</span></td>
+                        <td>R$ ${Number(preco).toFixed(2)}</td>
+                        <td><b>${Number(estoque).toFixed(1)} ${i.unidade}</b></td>
+                        <td>${Number(minimo).toFixed(1)} ${i.unidade}</td>
+                        <td>${isAlerta ? '<span class="badge-danger">⚠️ REPOR</span>' : '<span class="badge">OK</span>'}</td>
+                    `;
                     tbody.appendChild(tr);
                 });
+
+                const alertEl = document.getElementById('dashAlertasEstoque');
+                if(alertEl) alertEl.innerText = alertas;
             } catch (e) {
                 console.error('Erro insumos:', e);
             }
         }
 
-        // Cadastro Manual de Insumo
+        // Cadastro Manual de Insumo no Estoque
         async function cadastrarInsumoManual() {
             const nome = document.getElementById('insumoNome').value.trim();
             const categoria = document.getElementById('insumoCategoria').value;
             const unidade = document.getElementById('insumoUnidade').value;
             const preco = parseFloat(document.getElementById('insumoPreco').value);
+            const estoque = parseFloat(document.getElementById('insumoQtdEstoque').value) || 0;
+            const minimo = parseFloat(document.getElementById('insumoMinimo').value) || 0;
             const resBox = document.getElementById('resultadoInsumoManual');
 
             if(!nome || isNaN(preco) || preco <= 0) return alert('Preencha o nome e um preço válido.');
@@ -365,14 +507,19 @@
                     body: JSON.stringify({ nome, categoria, unidade, precoCusto: preco })
                 });
                 const d = await res.json();
-                if(d.erro) {
-                    resBox.innerText = 'Erro: ' + d.erro;
-                } else {
-                    resBox.innerText = '✅ Insumo salvo com sucesso!';
-                    document.getElementById('insumoNome').value = '';
-                    document.getElementById('insumoPreco').value = '';
-                    carregarInsumos();
+                if(d.id && (estoque > 0 || minimo > 0)) {
+                    await fetch(`/api/web/insumos/${d.id}/estoque`, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ quantidade: estoque, minimo: minimo })
+                    });
                 }
+                resBox.innerText = '✅ Insumo e estoque salvos com sucesso!';
+                document.getElementById('insumoNome').value = '';
+                document.getElementById('insumoPreco').value = '';
+                document.getElementById('insumoQtdEstoque').value = '';
+                document.getElementById('insumoMinimo').value = '';
+                carregarInsumos();
             } catch (e) {
                 resBox.innerText = 'Falha ao salvar: ' + e;
             }
@@ -423,7 +570,7 @@
                 mediaRecorder.stop();
                 gravando = false;
                 btn.classList.remove('recording');
-                btn.innerText = '🎙️ Gravar Áudio';
+                btn.innerText = '🎙️ Gravar Áudio (Groq Whisper)';
             }
         }
 
@@ -502,15 +649,16 @@
                 } else {
                     resBox.innerText = data.resumo;
                     if(data.orcamentoId) {
+                        ultimoOrcamentoId = data.orcamentoId;
                         document.getElementById('btnPdf').href = '/api/web/pdf/' + data.orcamentoId;
-                        pdfBox.style.display = 'block';
+                        pdfBox.style.display = 'flex';
                     }
                 }
             } catch (e) {
                 resBox.innerText = 'Falha ao processar orçamento: ' + e;
             } finally {
                 btn.disabled = false;
-                btn.innerText = '⚡ Calcular Orçamento (Groq Turbo)';
+                btn.innerText = '⚡ Calcular Orçamento Instantâneo';
             }
         }
 
@@ -551,6 +699,7 @@
         window.onload = () => {
             initTheme();
             carregarInsumos();
+            carregarDashboard();
         };
     </script>
 </body>

@@ -22,9 +22,41 @@ public sealed class FerramentasMarcenaria(IRepositorio repo, OrcamentoService or
 
     private Guid OficinaId => oficina.Value.Id ?? throw new InvalidOperationException("Oficina:Id não configurado.");
 
-    [McpServerTool(Name = "listar_insumos", ReadOnly = true), Description("Lista os insumos (chapas, fitas, ferragens) com preço de custo atual.")]
+    [McpServerTool(Name = "listar_insumos", ReadOnly = true), Description("Lista os insumos (chapas, fitas, ferragens) com preço de custo, quantidade em estoque e estoque mínimo.")]
     public async Task<string> ListarInsumos(CancellationToken ct) =>
         JsonSerializer.Serialize(await repo.ListarInsumosAsync(OficinaId, ct), Json);
+
+    [McpServerTool(Name = "ajustar_estoque_insumo"), Description("Atualiza o estoque atual e estoque mínimo de um insumo.")]
+    public async Task<string> AjustarEstoqueInsumo(
+        [Description("ID UUID do insumo")] Guid insumoId,
+        [Description("Quantidade física atual no estoque")] decimal quantidade,
+        [Description("Estoque mínimo para alerta (opcional)")] decimal? estoqueMinimo,
+        CancellationToken ct)
+    {
+        await repo.AtualizarEstoqueInsumoAsync(insumoId, quantidade, estoqueMinimo, ct);
+        return $"OK - Estoque do insumo {insumoId} atualizado para {quantidade:0.##}";
+    }
+
+    [McpServerTool(Name = "alterar_status_orcamento"), Description("Altera o status do orçamento (enviado, aprovado, em_producao, pronto, entregue, cancelado). Quando 'aprovado', debita estoque automaticamente.")]
+    public async Task<string> AlterarStatusOrcamento(
+        [Description("ID UUID do orçamento")] Guid orcamentoId,
+        [Description("Novo status: enviado | aprovado | em_producao | pronto | entregue | cancelado")] string novoStatus,
+        CancellationToken ct)
+    {
+        var (status, aviso) = await orcamentos.AlterarStatusAsync(OficinaId, orcamentoId, novoStatus.ToLowerInvariant(), ct);
+        return JsonSerializer.Serialize(new { status, aviso }, Json);
+    }
+
+    [McpServerTool(Name = "obter_pedido_madeireira", ReadOnly = true), Description("Gera o texto da lista de compras formatado para enviar no WhatsApp do vendedor da madeireira.")]
+    public async Task<string> ObterPedidoMadeireira(
+        [Description("ID UUID do orçamento")] Guid orcamentoId,
+        CancellationToken ct)
+    {
+        var orc = await repo.ObterOrcamentoAsync(OficinaId, orcamentoId, ct);
+        if (orc is null) return "Orçamento não encontrado.";
+        var of = await repo.ObterOficinaAsync(OficinaId, ct);
+        return Formatacao.GerarPedidoMadeireiraTexto(orc, of);
+    }
 
     [McpServerTool(Name = "atualizar_preco_insumo"), Description("Cria ou atualiza o preço de custo de um insumo (upsert pelo nome).")]
     public async Task<string> AtualizarPrecoInsumo(

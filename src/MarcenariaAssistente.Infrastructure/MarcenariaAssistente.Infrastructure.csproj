@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
     <PackageReference Include="QuestPDF" Version="2026.9.2" />
   </ItemGroup>
 

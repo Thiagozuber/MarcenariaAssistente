@@ -153,11 +153,34 @@ app.MapPost("/api/web/audio-transcrever", async (HttpRequest req, ITranscritorAu
     return Results.Ok(new { texto });
 });
 
-app.MapGet("/api/web/orcamentos", async (IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+app.MapPost("/api/web/orcamentos/{id:guid}/status", async (Guid id, HttpContext ctx, OrcamentoService orcService, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
 {
     var oficinaId = ofc.Value.Id ?? Guid.Empty;
-    var orcs = await repo.ListarOrcamentosAsync(oficinaId, 20, ct);
-    return Results.Ok(orcs);
+    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var status = json?["status"]?.GetValue<string>() ?? "enviado";
+
+    var (novoStatus, aviso) = await orcService.AlterarStatusAsync(oficinaId, id, status, ct);
+    return Results.Ok(new { status = novoStatus, aviso });
+});
+
+app.MapGet("/api/web/orcamentos/{id:guid}/madeireira", async (Guid id, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var orc = await repo.ObterOrcamentoAsync(oficinaId, id, ct);
+    if (orc is null) return Results.NotFound();
+    var of = await repo.ObterOficinaAsync(oficinaId, ct);
+    var texto = Formatacao.GerarPedidoMadeireiraTexto(orc, of);
+    return Results.Ok(new { texto });
+});
+
+app.MapPost("/api/web/insumos/{id:guid}/estoque", async (Guid id, HttpContext ctx, IRepositorio repo, CancellationToken ct) =>
+{
+    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var qtd = json?["quantidade"]?.GetValue<decimal>() ?? 0;
+    var minimo = json?["minimo"]?.GetValue<decimal?>();
+
+    await repo.AtualizarEstoqueInsumoAsync(id, qtd, minimo, ct);
+    return Results.Ok(new { status = "atualizado" });
 });
 
 app.MapGet("/api/web/dashboard", async (IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>

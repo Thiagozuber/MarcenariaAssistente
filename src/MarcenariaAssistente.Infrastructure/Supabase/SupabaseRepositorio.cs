@@ -43,7 +43,41 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
     }
 
     public async Task<IReadOnlyList<Insumo>> ListarInsumosAsync(Guid oficinaId, CancellationToken ct) =>
-        await GetAsync<List<Insumo>>($"insumos?select=id,nome,categoria,unidade,espessura_mm,preco_custo,padrao,atualizado_em&oficina_id=eq.{oficinaId}&order=categoria,nome&limit=500", ct);
+        await GetAsync<List<Insumo>>($"insumos?select=id,nome,categoria,unidade,espessura_mm,preco_custo,quantidade_estoque,estoque_minimo,padrao,atualizado_em&oficina_id=eq.{oficinaId}&order=categoria,nome&limit=500", ct);
+
+    public async Task AtualizarEstoqueInsumoAsync(Guid insumoId, decimal novaQuantidade, decimal? novoMinimo, CancellationToken ct)
+    {
+        var corpo = new Dictionary<string, object?> { ["quantidade_estoque"] = novaQuantidade };
+        if (novoMinimo.HasValue) corpo["estoque_minimo"] = novoMinimo.Value;
+        await EnviarAsync(HttpMethod.Patch, $"insumos?id=eq.{insumoId}", corpo, ct);
+    }
+
+    public async Task RegistrarMovimentacaoEstoqueAsync(Guid oficinaId, Guid insumoId, Guid? orcamentoId, string tipo, decimal qtd, string? motivo, CancellationToken ct)
+    {
+        var insumos = await GetAsync<List<Insumo>>($"insumos?select=id,quantidade_estoque&id=eq.{insumoId}", ct);
+        var anterior = insumos.FirstOrDefault()?.QuantidadeEstoque ?? 0;
+        var atual = tipo switch
+        {
+            "entrada" => anterior + qtd,
+            "saida_projeto" => Math.Max(0, anterior - qtd),
+            "estorno" => anterior + qtd,
+            _ => qtd
+        };
+
+        await AtualizarEstoqueInsumoAsync(insumoId, atual, null, ct);
+
+        await InserirAsync<List<IdRow>>("estoque_movimentacoes", new
+        {
+            oficina_id = oficinaId,
+            insumo_id = insumoId,
+            orcamento_id = orcamentoId,
+            tipo,
+            quantidade = qtd,
+            quantidade_anterior = anterior,
+            quantidade_atual = atual,
+            motivo
+        }, ct);
+    }
 
     public async Task<Guid> UpsertInsumoAsync(Guid oficinaId, ItemNotaFiscal item, string? fornecedor, string origem, CancellationToken ct)
     {
