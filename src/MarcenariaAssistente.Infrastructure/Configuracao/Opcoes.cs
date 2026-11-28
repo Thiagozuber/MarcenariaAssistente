@@ -14,7 +14,7 @@ public sealed class GeminiOptions
 {
     public const string Secao = "Gemini";
     [Required] public string ApiKey { get; set; } = "";
-    public string Modelo { get; set; } = "gemini-2.5-flash";
+    public string Modelo { get; set; } = "gemini-3.8-flash";
     [Range(5, 120)] public int TimeoutSegundos { get; set; } = 60;
 }
 
