@@ -137,6 +137,44 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
     public async Task<IReadOnlyList<OrcamentoSalvo>> ListarOrcamentosAsync(Guid oficinaId, int limite, CancellationToken ct) =>
         await GetAsync<List<OrcamentoSalvo>>($"orcamentos?select={SelectOrcamento}&oficina_id=eq.{oficinaId}&order=criado_em.desc&limit={Math.Clamp(limite, 1, 100)}", ct);
 
+    // ---------------- CRUD Padrões da Oficina ----------------
+    private const string SelectPadrao = "id,oficina_id,titulo,categoria,conteudo,ativo,criado_em,atualizado_em";
+
+    public async Task<IReadOnlyList<PadraoOficina>> ListarPadroesAsync(Guid oficinaId, CancellationToken ct) =>
+        await GetAsync<List<PadraoOficina>>($"oficinas_padroes?select={SelectPadrao}&oficina_id=eq.{oficinaId}&order=ativo.desc,criado_em.asc", ct);
+
+    public async Task<Guid> CriarPadraoAsync(Guid oficinaId, string titulo, string categoria, string conteudo, bool ativo, CancellationToken ct)
+    {
+        var r = await InserirAsync<List<IdRow>>("oficinas_padroes", new
+        {
+            oficina_id = oficinaId,
+            titulo = titulo.Trim(),
+            categoria = string.IsNullOrWhiteSpace(categoria) ? "geral" : categoria.Trim().ToLowerInvariant(),
+            conteudo = conteudo.Trim(),
+            ativo
+        }, ct);
+        return r[0].Id;
+    }
+
+    public async Task AtualizarPadraoAsync(Guid padraoId, string titulo, string categoria, string conteudo, bool ativo, CancellationToken ct)
+    {
+        var corpo = new Dictionary<string, object?>
+        {
+            ["titulo"] = titulo.Trim(),
+            ["categoria"] = string.IsNullOrWhiteSpace(categoria) ? "geral" : categoria.Trim().ToLowerInvariant(),
+            ["conteudo"] = conteudo.Trim(),
+            ["ativo"] = ativo,
+            ["atualizado_em"] = DateTimeOffset.UtcNow
+        };
+        (await EnviarAsync(HttpMethod.Patch, $"oficinas_padroes?id=eq.{padraoId}", corpo, ct)).Dispose();
+    }
+
+    public async Task ExcluirPadraoAsync(Guid padraoId, CancellationToken ct) =>
+        (await EnviarAsync(HttpMethod.Delete, $"oficinas_padroes?id=eq.{padraoId}", new { }, ct)).Dispose();
+
+    public async Task AlternarAtivoPadraoAsync(Guid padraoId, bool ativo, CancellationToken ct) =>
+        (await EnviarAsync(HttpMethod.Patch, $"oficinas_padroes?id=eq.{padraoId}", new { ativo, atualizado_em = DateTimeOffset.UtcNow }, ct)).Dispose();
+
     // ---------------- HTTP helpers ----------------
 
     private sealed record IdRow(Guid Id);

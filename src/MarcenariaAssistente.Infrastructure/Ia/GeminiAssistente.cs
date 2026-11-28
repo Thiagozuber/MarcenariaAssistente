@@ -115,50 +115,80 @@ public sealed class GeminiAssistente(
     private static JsonObject Inline(byte[] dados, string mime) =>
         new() { ["inline_data"] = new JsonObject { ["mime_type"] = mime, ["data"] = Convert.ToBase64String(dados) } };
 
+    private static readonly string[] ModelosCandidatos = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-2.5-flash"];
+
     private async Task<T> GerarAsync<T>(string sistema, JsonArray partes, string schema, CancellationToken ct)
     {
         var o = opcoes.Value;
-        var corpo = new JsonObject
+        var modeloInicial = (!string.IsNullOrWhiteSpace(o.Modelo) && !o.Modelo.Contains("3.8")) 
+            ? o.Modelo 
+            : "gemini-2.0-flash";
+
+        var modelosParaTentar = new List<string> { modeloInicial };
+        foreach (var m in ModelosCandidatos)
+            if (!modelosParaTentar.Contains(m, StringComparer.OrdinalIgnoreCase))
+                modelosParaTentar.Add(m);
+
+        Exception? ultimaExcecao = null;
+
+        foreach (var modelo in modelosParaTentar)
         {
-            ["system_instruction"] = new JsonObject { ["parts"] = new JsonArray { new JsonObject { ["text"] = sistema } } },
-            ["contents"] = new JsonArray { new JsonObject { ["role"] = "user", ["parts"] = partes } },
-            ["generationConfig"] = new JsonObject
+            try
             {
-                ["temperature"] = 0.1,
-                ["responseMimeType"] = "application/json",
-                ["responseSchema"] = JsonNode.Parse(schema),
-            },
-        };
+                var corpo = new JsonObject
+                {
+                    ["system_instruction"] = new JsonObject { ["parts"] = new JsonArray { new JsonObject { ["text"] = sistema } } },
+                    ["contents"] = new JsonArray { new JsonObject { ["role"] = "user", ["parts"] = partes } },
+                    ["generationConfig"] = new JsonObject
+                    {
+                        ["temperature"] = 0.1,
+                        ["responseMimeType"] = "application/json",
+                        ["responseSchema"] = JsonNode.Parse(schema),
+                    },
+                };
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, $"v1beta/models/{Uri.EscapeDataString(o.Modelo)}:generateContent")
-        {
-            Content = JsonContent.Create(corpo),
-        };
-        req.Headers.Add("x-goog-api-key", o.ApiKey);
+                using var req = new HttpRequestMessage(HttpMethod.Post, $"v1beta/models/{Uri.EscapeDataString(modelo)}:generateContent")
+                {
+                    Content = JsonContent.Create(corpo),
+                };
+                req.Headers.Add("x-goog-api-key", o.ApiKey);
 
-        HttpResponseMessage resp;
-        try { resp = await http.SendAsync(req, ct); }
-        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
-        { throw new FalhaExternaException("A IA demorou demais para responder. Tente de novo em instantes.", ex); }
+                using var resp = await http.SendAsync(req, ct);
+                if (resp.StatusCode == HttpStatusCode.NotFound)
+                {
+                    log.LogWarning("Modelo Gemini {Modelo} retornou 404. Tentando fallback...", modelo);
+                    continue;
+                }
 
-        using (resp)
-        {
-            var bruto = await resp.Content.ReadAsStringAsync(ct);
-            if (resp.StatusCode == HttpStatusCode.TooManyRequests)
-                throw new FalhaExternaException("Limite gratuito da IA atingido no momento. Tente novamente em alguns minutos.");
-            if (!resp.IsSuccessStatusCode)
-            {
-                log.LogError("Gemini {Status}: {Corpo}", (int)resp.StatusCode, bruto.Length > 500 ? bruto[..500] : bruto);
-                throw new FalhaExternaException("A IA está indisponível agora. Tente novamente em instantes.");
+                if (resp.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    log.LogWarning("Modelo Gemini {Modelo} limite de requisição (429). Tentando fallback...", modelo);
+                    continue;
+                }
+
+                var bruto = await resp.Content.ReadAsStringAsync(ct);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    log.LogWarning("Gemini {Modelo} erro {Status}: {Corpo}", modelo, (int)resp.StatusCode, bruto.Length > 200 ? bruto[..200] : bruto);
+                    continue;
+                }
+
+                var texto = JsonNode.Parse(bruto)?["candidates"]?[0]?["content"]?["parts"]?[0]?["text"]?.GetValue<string>();
+                if (string.IsNullOrWhiteSpace(texto))
+                {
+                    log.LogWarning("Gemini {Modelo} sem conteúdo: {Corpo}", modelo, bruto.Length > 200 ? bruto[..200] : bruto);
+                    continue;
+                }
+
+                return JsonSerializer.Deserialize<T>(texto, Json) ?? throw new FalhaExternaException("Resposta da IA inválida.");
             }
-
-            var texto = JsonNode.Parse(bruto)?["candidates"]?[0]?["content"]?["parts"]?[0]?["text"]?.GetValue<string>();
-            if (string.IsNullOrWhiteSpace(texto))
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                log.LogWarning("Gemini sem conteúdo: {Corpo}", bruto.Length > 500 ? bruto[..500] : bruto);
-                throw new FalhaExternaException("A IA não conseguiu processar essa mensagem. Tente reformular.");
+                ultimaExcecao = ex;
+                log.LogWarning(ex, "Falha tentando modelo Gemini {Modelo}", modelo);
             }
-            return JsonSerializer.Deserialize<T>(texto, Json) ?? throw new FalhaExternaException("Resposta da IA inválida.");
         }
+
+        throw ultimaExcecao ?? new FalhaExternaException("A IA de visão está temporariamente indisponível. Tente novamente em instantes.");
     }
 }

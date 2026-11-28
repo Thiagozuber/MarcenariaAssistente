@@ -21,7 +21,7 @@ if (Environment.GetEnvironmentVariable("PORT") is { Length: > 0 } porta)
 builder.WebHost.ConfigureKestrel(k =>
 {
     k.AddServerHeader = false;
-    k.Limits.MaxRequestBodySize = 1 * 1024 * 1024; // updates do Telegram e chamadas MCP são pequenos
+    k.Limits.MaxRequestBodySize = 30 * 1024 * 1024; // 30 MB para plantas arquitetônicas e fotos em alta resolução
 });
 
 if (!builder.Environment.IsDevelopment())
@@ -282,6 +282,187 @@ app.MapPost("/api/web/diretrizes", async (HttpContext ctx, IRepositorio repo, IO
     return Results.Ok(new { ok = true, mensagem = "Diretrizes atualizadas com sucesso!" });
 });
 
+// CRUD de Padrões da Oficina (Estilo ZFit)
+app.MapGet("/api/web/padroes", async (IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var lista = await repo.ListarPadroesAsync(oficinaId, ct);
+    return Results.Ok(lista);
+});
+
+app.MapPost("/api/web/padroes", async (HttpContext ctx, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var titulo = json?["titulo"]?.GetValue<string>();
+    var categoria = json?["categoria"]?.GetValue<string>() ?? "geral";
+    var conteudo = json?["conteudo"]?.GetValue<string>();
+    var ativo = json?["ativo"]?.GetValue<bool>() ?? true;
+
+    if (string.IsNullOrWhiteSpace(titulo) || string.IsNullOrWhiteSpace(conteudo))
+        return Results.BadRequest(new { erro = "Título e conteúdo do padrão são obrigatórios." });
+
+    var id = await repo.CriarPadraoAsync(oficinaId, titulo, categoria, conteudo, ativo, ct);
+    return Results.Ok(new { id, mensagem = "Padrão criado com sucesso!" });
+});
+
+app.MapPut("/api/web/padroes/{id:guid}", async (Guid id, HttpContext ctx, IRepositorio repo, CancellationToken ct) =>
+{
+    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var titulo = json?["titulo"]?.GetValue<string>();
+    var categoria = json?["categoria"]?.GetValue<string>() ?? "geral";
+    var conteudo = json?["conteudo"]?.GetValue<string>();
+    var ativo = json?["ativo"]?.GetValue<bool>() ?? true;
+
+    if (string.IsNullOrWhiteSpace(titulo) || string.IsNullOrWhiteSpace(conteudo))
+        return Results.BadRequest(new { erro = "Título e conteúdo são obrigatórios." });
+
+    await repo.AtualizarPadraoAsync(id, titulo, categoria, conteudo, ativo, ct);
+    return Results.Ok(new { status = "atualizado" });
+});
+
+app.MapDelete("/api/web/padroes/{id:guid}", async (Guid id, IRepositorio repo, CancellationToken ct) =>
+{
+    await repo.ExcluirPadraoAsync(id, ct);
+    return Results.Ok(new { status = "excluido" });
+});
+
+app.MapPost("/api/web/padroes/{id:guid}/toggle", async (Guid id, HttpContext ctx, IRepositorio repo, CancellationToken ct) =>
+{
+    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var ativo = json?["ativo"]?.GetValue<bool>() ?? true;
+    await repo.AlternarAtivoPadraoAsync(id, ativo, ct);
+    return Results.Ok(new { status = "ok", ativo });
+});
+
+// Assistente IA Unificado (Minimalista estilo Gemini: recebe texto, áudio e anexo de uma vez)
+app.MapPost("/api/web/assistente", async (HttpRequest req, IAssistenteIa ia, OrcamentoService orcService, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var of = await repo.ObterOficinaAsync(oficinaId, ct);
+    var form = await req.ReadFormAsync(ct);
+    var texto = form["texto"].ToString()?.Trim();
+    var cliente = form["cliente"].ToString()?.Trim();
+    IFormFile? file = form.Files.Count > 0 ? form.Files[0] : null;
+
+    if (file is not null)
+    {
+        using var ms = new MemoryStream();
+        await file.CopyToAsync(ms, ct);
+        var bytes = ms.ToArray();
+        var mime = string.IsNullOrWhiteSpace(file.ContentType) ? "application/pdf" : file.ContentType;
+        var nome = (file.FileName ?? "").ToLowerInvariant();
+
+        if (nome.Contains("nota") || nome.Contains("danfe") || nome.Contains("nfe") || nome.Contains("cupom") || nome.Contains("compra"))
+        {
+            try
+            {
+                var extraida = await ia.ExtrairNotaFiscalAsync(bytes, mime, ct);
+                if (extraida.EhNotaFiscal && extraida.Itens.Count > 0)
+                {
+                    foreach (var it in extraida.Itens)
+                        await repo.UpsertInsumoAsync(oficinaId, it, extraida.Fornecedor, "assistente_upload", ct);
+
+                    return Results.Ok(new
+                    {
+                        tipo = "nota_fiscal",
+                        fornecedor = extraida.Fornecedor ?? "Madeireira / Fornecedor",
+                        totalItens = extraida.Itens.Count,
+                        itens = extraida.Itens,
+                        mensagem = $"🧾 Nota Fiscal de {extraida.Fornecedor ?? "Fornecedor"} processada com sucesso! {extraida.Itens.Count} insumos cadastrados/atualizados no estoque."
+                    });
+                }
+            }
+            catch {}
+        }
+
+        try
+        {
+            var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
+            var projetoArq = await ia.InterpretarProjetoArquiteturaAsync(bytes, mime, catalogo, of.DiretrizesIa, ct);
+            if (projetoArq.EhProjetoValido && projetoArq.Modulos.Count > 0)
+            {
+                return Results.Ok(new
+                {
+                    tipo = "projeto_arquitetura",
+                    resumoGeral = projetoArq.ResumoGeral ?? "Projeto de Marcenaria",
+                    modulos = projetoArq.Modulos,
+                    avisosTecnicos = projetoArq.AvisosTecnicos,
+                    projetoOriginal = projetoArq,
+                    mensagem = $"📐 Projeto de Arquitetura analisado! Encontrei {projetoArq.Modulos.Count} módulo(s) sob medida com cotas completas."
+                });
+            }
+        }
+        catch {}
+
+        try
+        {
+            var extraida = await ia.ExtrairNotaFiscalAsync(bytes, mime, ct);
+            if (extraida.EhNotaFiscal && extraida.Itens.Count > 0)
+            {
+                foreach (var it in extraida.Itens)
+                    await repo.UpsertInsumoAsync(oficinaId, it, extraida.Fornecedor, "assistente_upload", ct);
+
+                return Results.Ok(new
+                {
+                    tipo = "nota_fiscal",
+                    fornecedor = extraida.Fornecedor,
+                    totalItens = extraida.Itens.Count,
+                    itens = extraida.Itens,
+                    mensagem = $"🧾 Nota Fiscal processada! {extraida.Itens.Count} insumos atualizados."
+                });
+            }
+        }
+        catch {}
+
+        return Results.Ok(new
+        {
+            tipo = "erro",
+            mensagem = "Não consegui reconhecer automaticamente o tipo do arquivo. Envie uma foto nítida de nota fiscal ou prancha de arquitetura."
+        });
+    }
+
+    if (string.IsNullOrWhiteSpace(texto))
+        return Results.BadRequest(new { erro = "Digite uma mensagem ou anexe um arquivo." });
+
+    if (texto.StartsWith("criar padrao", StringComparison.OrdinalIgnoreCase) || texto.StartsWith("novo padrao", StringComparison.OrdinalIgnoreCase) || texto.StartsWith("salvar padrao", StringComparison.OrdinalIgnoreCase))
+    {
+        var partes = texto.Split(':', 2);
+        var titulo = partes.Length > 1 ? partes[0].Replace("criar padrao", "", StringComparison.OrdinalIgnoreCase).Replace("novo padrao", "", StringComparison.OrdinalIgnoreCase).Trim() : "Padrão Novo";
+        var conteudo = partes.Length > 1 ? partes[1].Trim() : texto;
+        var padraoId = await repo.CriarPadraoAsync(oficinaId, string.IsNullOrWhiteSpace(titulo) ? "Padrão Personalizado" : titulo, "geral", conteudo, true, ct);
+        return Results.Ok(new
+        {
+            tipo = "padrao_salvo",
+            id = padraoId,
+            titulo,
+            mensagem = $"✅ Novo padrão '{titulo}' salvo com sucesso nas Diretrizes da Marcenaria!"
+        });
+    }
+
+    var (pedido, orc) = await orcService.InterpretarECalcularAsync(oficinaId, null, texto, null, null, ct);
+    if (orc is null)
+    {
+        return Results.Ok(new
+        {
+            tipo = "conversa",
+            mensagem = pedido.MensagemAoUsuario ?? "Não consegui identificar as medidas do móvel. Me diga a largura, altura, profundidade e o que precisa (ex: balcão de cozinha 2m x 85cm com 3 gavetas)."
+        });
+    }
+
+    var resumo = Formatacao.ResumoInterno(orc, of).Replace("<b>", "").Replace("</b>", "").Replace("<i>", "").Replace("</i>", "");
+    return Results.Ok(new
+    {
+        tipo = "orcamento",
+        orcamentoId = orc.Id,
+        numero = orc.Numero,
+        cliente = orc.ClienteNome,
+        precoFinal = orc.PrecoFinal,
+        resumo,
+        mensagem = $"🎉 Orçamento #{orc.Numero} calculado com sucesso!"
+    });
+});
+
 app.MapPost("/api/web/projeto-arquitetura", async (HttpRequest req, IAssistenteIa ia, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
 {
     if (!req.HasFormContentType || req.Form.Files.Count == 0) return Results.BadRequest(new { erro = "Envie uma foto ou PDF do projeto arquitetônico." });
@@ -318,23 +499,30 @@ app.MapPost("/api/web/projeto-arquitetura/converter", async (HttpContext ctx, Or
 
 app.MapPost("/api/web/nota-fiscal", async (HttpRequest req, IAssistenteIa ia, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
 {
-    if (!req.HasFormContentType || req.Form.Files.Count == 0) return Results.BadRequest(new { erro = "Envie um arquivo." });
-    var file = req.Form.Files[0];
-    using var ms = new MemoryStream();
-    await file.CopyToAsync(ms, ct);
-    var bytes = ms.ToArray();
-    var mime = file.ContentType;
-
-    var extraida = await ia.ExtrairNotaFiscalAsync(bytes, mime, ct);
-    if (!extraida.EhNotaFiscal || extraida.Itens.Count == 0)
-        return Results.Ok(new { erro = "Não foi possível identificar itens de nota fiscal nessa imagem." });
-
-    var oficinaId = ofc.Value.Id ?? Guid.Empty;
-    foreach (var item in extraida.Itens)
+    try
     {
-        await repo.UpsertInsumoAsync(oficinaId, item, extraida.Fornecedor, "web_upload", ct);
+        if (!req.HasFormContentType || req.Form.Files.Count == 0) return Results.Ok(new { erro = "Nenhum arquivo enviado.", itens = new List<object>() });
+        var file = req.Form.Files[0];
+        using var ms = new MemoryStream();
+        await file.CopyToAsync(ms, ct);
+        var bytes = ms.ToArray();
+        var mime = string.IsNullOrWhiteSpace(file.ContentType) ? "application/pdf" : file.ContentType;
+
+        var extraida = await ia.ExtrairNotaFiscalAsync(bytes, mime, ct);
+        if (!extraida.EhNotaFiscal || extraida.Itens.Count == 0)
+            return Results.Ok(new { erro = "Não foi possível identificar itens de nota fiscal nessa imagem/PDF.", itens = new List<object>() });
+
+        var oficinaId = ofc.Value.Id ?? Guid.Empty;
+        foreach (var item in extraida.Itens)
+        {
+            await repo.UpsertInsumoAsync(oficinaId, item, extraida.Fornecedor, "web_upload", ct);
+        }
+        return Results.Ok(new { fornecedor = extraida.Fornecedor, itens = extraida.Itens });
     }
-    return Results.Ok(new { fornecedor = extraida.Fornecedor, itens = extraida.Itens });
+    catch (Exception ex)
+    {
+        return Results.Ok(new { erro = "Falha ao processar nota: " + ex.Message, itens = new List<object>() });
+    }
 });
 
 // Endpoint universal para Webhook do WhatsApp (Evolution API / Baileys)

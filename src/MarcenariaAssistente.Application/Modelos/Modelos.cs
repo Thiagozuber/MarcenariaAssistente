@@ -6,6 +6,18 @@ namespace MarcenariaAssistente.Application.Modelos;
 
 public sealed record Operador(Guid Id, Guid OficinaId, string Nome);
 
+public sealed record PadraoOficina
+{
+    public Guid Id { get; init; }
+    public Guid OficinaId { get; init; }
+    public string Titulo { get; init; } = "";
+    public string Categoria { get; init; } = "geral";
+    public string Conteudo { get; init; } = "";
+    public bool Ativo { get; init; } = true;
+    public DateTimeOffset CriadoEm { get; init; }
+    public DateTimeOffset AtualizadoEm { get; init; }
+}
+
 public sealed record Oficina
 {
     public Guid Id { get; init; }

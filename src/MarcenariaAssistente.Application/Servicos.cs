@@ -14,7 +14,16 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
     {
         var oficina = await repo.ObterOficinaAsync(oficinaId, ct);
         var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
-        var pedido = await ia.InterpretarPedidoAsync(texto, audio, audioMime, catalogo, oficina.DiretrizesIa, ct);
+        var padroes = await repo.ListarPadroesAsync(oficinaId, ct);
+
+        var sbDiretrizes = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(oficina.DiretrizesIa))
+            sbDiretrizes.AppendLine(oficina.DiretrizesIa);
+
+        foreach (var p in padroes.Where(p => p.Ativo))
+            sbDiretrizes.AppendLine($"\n[PADRÃO ATIVO: {p.Titulo.ToUpperInvariant()}]\n{p.Conteudo}");
+
+        var pedido = await ia.InterpretarPedidoAsync(texto, audio, audioMime, catalogo, sbDiretrizes.ToString(), ct);
         if (!pedido.EhPedidoDeOrcamento || pedido.Modulos.Count == 0) return (pedido, null);
 
         var projeto = MontarProjeto(pedido, catalogo);

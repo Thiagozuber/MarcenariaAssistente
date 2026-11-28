@@ -10,7 +10,7 @@
             /* Tema Azul ZFit */
             --primary: #1976D2;
             --primary-hover: #1565C0;
-            --primary-light: #BBDEFB;
+            --primary-light: #E3F2FD;
             --accent: #0288D1;
             
             --bg: #F4F6F9;
@@ -20,7 +20,9 @@
             --text-muted: #64748B;
             --border: #E2E8F0;
             --table-hover: #F8FAFC;
-            --box-bg: #F1F5F9;
+            --box-bg: #F8FAFC;
+            --chat-user-bg: #E3F2FD;
+            --chat-assistant-bg: #FFFFFF;
             
             --success: #10B981;
             --warning: #F59E0B;
@@ -42,65 +44,89 @@
             --border: #334155;
             --table-hover: #243248;
             --box-bg: #141E33;
+            --chat-user-bg: #1E3A8A;
+            --chat-assistant-bg: #1E293B;
         }
 
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); line-height: 1.5; transition: background-color 0.2s, color 0.2s; }
-        .container { max-width: 1180px; margin: 0 auto; padding: 24px; }
+        .container { max-width: 1140px; margin: 0 auto; padding: 20px; }
         
         /* Header */
-        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
         .logo-area { display: flex; align-items: center; gap: 12px; }
-        .logo { font-size: 22px; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 8px; }
+        .logo { font-size: 20px; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 8px; }
         .header-actions { display: flex; align-items: center; gap: 12px; }
         
-        .theme-toggle { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 6px; }
+        .theme-toggle { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 6px; }
         .theme-toggle:hover { background: var(--table-hover); }
 
         /* Navigation Tabs */
-        .nav-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 24px; padding-bottom: 8px; overflow-x: auto; }
-        .tab-btn { background: none; border: none; padding: 10px 18px; font-weight: 600; color: var(--text-muted); cursor: pointer; border-radius: 8px; font-size: 14px; transition: all 0.2s; white-space: nowrap; }
+        .nav-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 20px; padding-bottom: 8px; overflow-x: auto; }
+        .tab-btn { background: none; border: none; padding: 9px 16px; font-weight: 600; color: var(--text-muted); cursor: pointer; border-radius: 8px; font-size: 13.5px; transition: all 0.2s; white-space: nowrap; }
         .tab-btn.active { background: var(--primary); color: white; }
         .tab-content { display: none; }
         .tab-content.active { display: block; }
 
         /* Dashboard Stats */
-        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
-        .stat-card { background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-        .stat-label { font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px; }
-        .stat-value { font-size: 24px; font-weight: 700; color: var(--primary); }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 20px; }
+        .stat-card { background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .stat-label { font-size: 11.5px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 4px; }
+        .stat-value { font-size: 22px; font-weight: 700; color: var(--primary); }
 
-        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
         @media(max-width: 768px) { .grid { grid-template-columns: 1fr; } }
-        .card { background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 20px; }
-        .card-title { font-size: 16px; font-weight: 600; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; color: var(--primary); }
+        .card { background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 18px; }
+        .card-title { font-size: 15px; font-weight: 600; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; color: var(--primary); }
         
-        textarea, input[type="text"], input[type="number"], input[type="file"], select { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 14px; margin-bottom: 12px; outline: none; background: var(--surface); color: var(--text); }
+        textarea, input[type="text"], input[type="number"], input[type="file"], select { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 13.5px; margin-bottom: 10px; outline: none; background: var(--surface); color: var(--text); }
         textarea:focus, input:focus, select:focus { border-color: var(--primary); }
-        button { background: var(--primary); color: white; border: none; border-radius: 8px; padding: 12px 20px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.2s; width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; }
+        button { background: var(--primary); color: white; border: none; border-radius: 8px; padding: 10px 16px; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: background 0.2s; display: inline-flex; justify-content: center; align-items: center; gap: 6px; }
         button:hover { background: var(--primary-hover); }
         button:disabled { opacity: 0.6; cursor: not-allowed; }
         
-        .result-box { margin-top: 16px; padding: 16px; background: var(--box-bg); border-radius: 8px; font-size: 13px; max-height: 280px; overflow-y: auto; white-space: pre-wrap; display: none; border: 1px solid var(--border); }
-        table { width: 100%; border-collapse: collapse; font-size: 13px; }
-        th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); }
-        th { color: var(--text-muted); font-weight: 600; }
+        .result-box { margin-top: 12px; padding: 14px; background: var(--box-bg); border-radius: 8px; font-size: 13px; max-height: 280px; overflow-y: auto; white-space: pre-wrap; display: none; border: 1px solid var(--border); }
+        table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+        th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+        th { color: var(--text-muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
         tr:hover { background: var(--table-hover); }
         
-        .badge { background: rgba(16, 185, 129, 0.15); color: var(--success); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
-        .badge-warning { background: rgba(245, 158, 11, 0.15); color: var(--warning); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
-        .badge-danger { background: rgba(239, 68, 68, 0.15); color: var(--danger); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
-        .badge-primary { background: rgba(25, 118, 210, 0.15); color: var(--primary); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
-        .badge-purple { background: rgba(139, 92, 246, 0.15); color: var(--purple); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
+        .badge { background: rgba(16, 185, 129, 0.15); color: var(--success); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
+        .badge-warning { background: rgba(245, 158, 11, 0.15); color: var(--warning); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
+        .badge-danger { background: rgba(239, 68, 68, 0.15); color: var(--danger); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
+        .badge-primary { background: rgba(25, 118, 210, 0.15); color: var(--primary); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
+        .badge-purple { background: rgba(139, 92, 246, 0.15); color: var(--purple); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
 
         /* Audio Recorder button */
-        .audio-bar { display: flex; gap: 8px; margin-bottom: 12px; }
-        .btn-audio { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; width: auto; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+        .btn-audio { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
         .btn-audio.recording { background: var(--danger); color: white; border-color: var(--danger); animation: pulse 1.5s infinite; }
         @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
 
-        /* Modal / Copiar */
-        .copy-box { background: var(--box-bg); padding: 12px; border-radius: 8px; border: 1px solid var(--border); font-family: monospace; font-size: 13px; margin: 12px 0; white-space: pre-wrap; max-height: 200px; overflow-y: auto; }
+        /* Unified AI Chat Console (Estilo Gemini) */
+        .ai-chat-container { display: flex; flex-direction: column; height: calc(100vh - 190px); min-height: 520px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+        .chat-messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+        
+        .chat-msg { max-width: 85%; padding: 14px 18px; border-radius: 14px; font-size: 13.5px; line-height: 1.5; }
+        .chat-msg.user { align-self: flex-end; background: var(--chat-user-bg); border-bottom-right-radius: 4px; color: var(--text); border: 1px solid var(--border); }
+        .chat-msg.assistant { align-self: flex-start; background: var(--chat-assistant-bg); border-bottom-left-radius: 4px; border: 1px solid var(--border); box-shadow: 0 1px 3px rgba(0,0,0,0.03); width: 100%; max-width: 92%; }
+        
+        .chat-input-bar { padding: 14px 18px; background: var(--surface); border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+        .attachment-pill { display: inline-flex; align-items: center; gap: 8px; background: var(--primary-light); color: var(--primary); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; align-self: flex-start; }
+        .attachment-pill .remove-att { cursor: pointer; font-weight: bold; }
+        
+        .input-row { display: flex; gap: 10px; align-items: center; }
+        .input-row textarea { flex: 1; margin-bottom: 0; resize: none; min-height: 44px; max-height: 120px; padding: 10px 14px; border-radius: 22px; font-size: 14px; }
+        .icon-btn { background: var(--surface); border: 1px solid var(--border); color: var(--text); width: 42px; height: 42px; border-radius: 50%; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 18px; transition: all 0.2s; }
+        .icon-btn:hover { background: var(--table-hover); color: var(--primary); }
+        .icon-btn.recording { background: var(--danger); color: white; animation: pulse 1.5s infinite; }
+        .send-btn { width: 44px; height: 44px; border-radius: 50%; padding: 0; background: var(--primary); color: white; }
+
+        /* Card de Padrão CRUD */
+        .padrao-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 12px; transition: transform 0.15s, box-shadow 0.15s; }
+        .padrao-card:hover { box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+        .padrao-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .padrao-conteudo { font-family: monospace; font-size: 12px; background: var(--box-bg); padding: 10px; border-radius: 6px; white-space: pre-wrap; max-height: 140px; overflow-y: auto; margin-bottom: 10px; color: var(--text); border: 1px solid var(--border); }
+        .padrao-actions { display: flex; gap: 6px; justify-content: flex-end; }
     </style>
 </head>
 <body>
@@ -115,97 +141,114 @@
             </div>
         </header>
 
-        <!-- Abas -->
+        <!-- Navegação Principal -->
         <div class="nav-tabs">
-            <button class="tab-btn active" onclick="switchTab('orcamentos')">📝 Novo Orçamento</button>
-            <button class="tab-btn" onclick="switchTab('arquiteto')">📐 Projeto de Arquiteto</button>
+            <button class="tab-btn active" onclick="switchTab('assistente')">💬 Assistente IA (Gemini)</button>
+            <button class="tab-btn" onclick="switchTab('padroes')">⚙️ Padrões da Marcenaria (ZFit)</button>
             <button class="tab-btn" onclick="switchTab('dashboard')">📊 Esteira de Produção</button>
-            <button class="tab-btn" onclick="switchTab('estoque')">🪵 Gestão de Estoque</button>
-            <button class="tab-btn" onclick="switchTab('diretrizes')">⚙️ Diretrizes (ZFit)</button>
-            <button class="tab-btn" onclick="switchTab('canais')">📱 Telegram & WhatsApp</button>
-            <button class="tab-btn" onclick="switchTab('mcp')">⚡ Conectar Agentes IA (MCP)</button>
+            <button class="tab-btn" onclick="switchTab('estoque')">🪵 Estoque & Catálogo</button>
+            <button class="tab-btn" onclick="switchTab('canais')">📱 Conexões (Telegram, WhatsApp & MCP)</button>
         </div>
 
-        <!-- ABA 1: ORÇAMENTOS -->
-        <div id="tab-orcamentos" class="tab-content active">
-            <div class="grid">
-                <!-- Criar Orçamento -->
-                <div class="card">
-                    <div class="card-title"><span>📝 Novo Orçamento com IA</span></div>
-                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Descreva o móvel por texto ou grave um áudio com o microfone:</p>
-                    
-                    <div class="audio-bar">
-                        <button type="button" class="btn-audio" id="btnGravarAudio" onclick="toggleGravacaoAudio('pedidoTexto')">🎙️ Gravar Áudio (Groq Whisper)</button>
-                        <span id="statusAudio" style="font-size:12px; color:var(--text-muted); display:flex; align-items:center;"></span>
-                    </div>
-
-                    <textarea id="pedidoTexto" rows="5" placeholder="Ex: Balcão de cozinha 2m x 85cm com 55cm de profundidade, 2 portas e 3 gavetas, MDF branco 15mm, 2 dias de diária, cliente Sr. Carlos"></textarea>
-                    <button id="btnOrcamento" onclick="gerarOrcamento()">⚡ Calcular Orçamento Instantâneo</button>
-                    <div id="resultadoOrcamento" class="result-box"></div>
-                    <div id="pdfDownload" style="display:none; margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
-                        <a id="btnPdf" href="#" target="_blank" style="text-decoration:none; flex:1;"><button style="background:var(--success);">📄 PDF Cliente</button></a>
-                        <a id="btnOs" href="#" target="_blank" style="text-decoration:none; flex:1;"><button style="background:#1E293B;">🔨 Ficha OS</button></a>
-                        <button id="btnMadeireiraNovo" onclick="copiarPedidoMadeireira(ultimoOrcamentoId)" style="background:var(--accent); flex:1;">📋 Madeireira</button>
+        <!-- ABA 1: ASSISTENTE IA UNIFICADO (MINIMALISTA ESTILO GEMINI) -->
+        <div id="tab-assistente" class="tab-content active">
+            <div class="ai-chat-container">
+                <!-- Área de Mensagens / Respostas -->
+                <div class="chat-messages" id="chatStream">
+                    <div class="chat-msg assistant">
+                        <b>👋 Olá, Marceneiro! Eu sou o cérebro da sua marcenaria.</b><br>
+                        Aqui você tem um canal único e direto. Você pode:<br>
+                        • 🎙️ <b>Falar ou digitar um pedido</b>: <i>"Balcão de cozinha 2m x 85cm x 55cm, 2 portas e 3 gavetas, MDF Branco 15mm, 2 dias de diária, cliente Sr. Carlos"</i><br>
+                        • 📎 <b>Anexar foto ou PDF de Nota Fiscal</b> da madeireira para atualizar preços e estoque automaticamente.<br>
+                        • 📎 <b>Anexar PDF ou foto de Projeto Arquitetônico / Planta Baixa</b> para a IA extrair medidas, módulos e gerar o orçamento.<br>
+                        • 💬 <b>Criar ou ditar novos padrões</b>: <i>"Criar padrão Cozinha Freijó: MDF 18mm nas portas e corrediça telescópica 50cm"</i>
                     </div>
                 </div>
 
-                <!-- Visão / Upload de Nota no Orçamento -->
-                <div class="card">
-                    <div class="card-title"><span>🧾 Leitura de Nota Fiscal (Gemini 3.8)</span></div>
-                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Tire foto ou anexe o PDF da nota fiscal da madeireira:</p>
-                    <input type="file" id="arquivoNota" accept="image/*,application/pdf">
-                    <button id="btnNota" onclick="enviarNota()">🔍 Extrair Preços de Insumos</button>
-                    <div id="resultadoNota" class="result-box"></div>
+                <!-- Barra de Entrada Unificada -->
+                <div class="chat-input-bar">
+                    <!-- Preview de anexo -->
+                    <div id="attachmentPreview" style="display:none;" class="attachment-pill">
+                        <span id="attachmentName">arquivo.pdf</span>
+                        <span class="remove-att" onclick="limparAnexo()">✕</span>
+                    </div>
+
+                    <div class="input-row">
+                        <input type="file" id="chatFileInput" accept="application/pdf,image/*" style="display:none;" onchange="onFileSelected(this)">
+                        <button type="button" class="icon-btn" title="Anexar Nota Fiscal ou Projeto em PDF/Imagem" onclick="document.getElementById('chatFileInput').click()">📎</button>
+                        <button type="button" class="icon-btn" id="btnChatMic" title="Falar via Áudio (Groq Whisper)" onclick="toggleChatAudio()">🎙️</button>
+                        
+                        <textarea id="chatInputText" rows="1" placeholder="Diga o que fabricar, pergunte ou anexe um PDF/foto..." onkeydown="handleChatKeyDown(event)"></textarea>
+                        
+                        <button type="button" class="send-btn" id="btnChatSend" onclick="enviarAssistente()">⚡</button>
+                    </div>
+                    <span id="chatStatusHelp" style="font-size:11.5px; color:var(--text-muted); padding-left:8px;"></span>
                 </div>
             </div>
         </div>
 
-        <!-- ABA: PROJETO DE ARQUITETO / ENGENHARIA -->
-        <div id="tab-arquiteto" class="tab-content">
+        <!-- ABA 2: CRUD DE PADRÕES DA MARCENARIA (ESTILO ZFIT) -->
+        <div id="tab-padroes" class="tab-content">
             <div class="card">
-                <div class="card-title"><span>📐 Leitura de Projeto de Engenheiro / Arquiteto (Gemini 3.8 Visão)</span></div>
-                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">
-                    Envie a <b>planta baixa, corte técnico, vista frontal ou detalhamento executivo</b> em PDF ou imagem. A IA identifica os móveis sob medida, cotas em metros, ferragens e particularidades da obra para você conferir antes de orçar:
+                <div class="card-title">
+                    <span>⚙️ Padrões Construtivos & Regras de Oficina (Manual ZFit)</span>
+                    <button onclick="abrirModalPadrao()" style="width:auto; padding:6px 14px; font-size:12px; background:var(--primary);">➕ Novo Padrão</button>
+                </div>
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+                    Crie, edite e gerencie os padrões técnicos que a IA utiliza para calcular os orçamentos, escolher espessuras de chapas, marcas de dobradiças e folgas de montagem.
                 </p>
 
-                <div class="grid">
-                    <div>
-                        <label style="font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:4px; display:block;">Nome do Cliente / Projeto:</label>
-                        <input type="text" id="projetoClienteNome" placeholder="Ex: Sra. Camila - Apto 802">
-
-                        <label style="font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:4px; display:block;">Arquivo do Projeto (PDF ou Foto da Prancha):</label>
-                        <input type="file" id="arquivoProjeto" accept="application/pdf,image/*">
-
-                        <button id="btnAnalisarProjeto" onclick="enviarProjetoArquitetura()">🔍 Analisar Projeto & Extrair Medidas</button>
+                <!-- Formulário de Criação / Edição -->
+                <div id="formPadraoContainer" style="display:none; background:var(--box-bg); padding:16px; border-radius:10px; border:1px solid var(--border); margin-bottom:16px;">
+                    <h4 id="formPadraoTitulo" style="color:var(--primary); margin-bottom:12px;">➕ Cadastrar Novo Padrão</h4>
+                    <input type="hidden" id="editPadraoId">
+                    
+                    <div class="grid">
+                        <div>
+                            <label style="font-size:12px; font-weight:600; color:var(--text-muted);">Nome do Padrão:</label>
+                            <input type="text" id="padraoInputTitulo" placeholder="Ex: Padrão Cozinha Gourmet & Freijó">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:600; color:var(--text-muted);">Categoria:</label>
+                            <select id="padraoInputCategoria">
+                                <option value="geral">Geral / Oficina</option>
+                                <option value="cozinha">Cozinhas & Gourmet</option>
+                                <option value="dormitorio">Dormitórios & Roupeiros</option>
+                                <option value="comercial">Comercial / Escritório</option>
+                                <option value="acabamento">Acabamentos Especiais</option>
+                            </select>
+                        </div>
                     </div>
 
-                    <div>
-                        <div id="resultadoProjetoStatus" style="font-size:13px; color:var(--text-muted); margin-bottom:8px;"></div>
-                        <div id="resultadoProjetoAvisos" class="result-box" style="display:none; max-height:180px;"></div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                        <label style="font-size:12px; font-weight:600; color:var(--text-muted);">Diretrizes Técnicas (Regras, espessuras, ferragens):</label>
+                        <div style="display:flex; gap:6px;">
+                            <button type="button" class="btn-audio" id="btnMicPadrao" onclick="toggleAudioPadrao()">🎙️ Falar Padrão (Groq)</button>
+                        </div>
+                    </div>
+
+                    <textarea id="padraoInputConteudo" rows="6" placeholder="Descreva como o Daniel monta este tipo de móvel (espessura caixaria, frentes, dobradiças com amortecedor, corrediças, etc.)..."></textarea>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
+                        <label style="font-size:13px; display:flex; align-items:center; gap:6px; cursor:pointer;">
+                            <input type="checkbox" id="padraoInputAtivo" checked style="width:auto; margin-bottom:0;">
+                            <b>Ativo (usar automaticamente nas cotações da IA)</b>
+                        </label>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" onclick="fecharModalPadrao()" style="background:none; border:1px solid var(--border); color:var(--text); width:auto;">Cancelar</button>
+                            <button type="button" onclick="salvarPadraoCrud()" style="width:auto; background:var(--success);">💾 Salvar Padrão</button>
+                        </div>
                     </div>
                 </div>
 
-                <div id="areaRevisaoModulos" style="display:none; margin-top:20px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
-                        <h4 style="color:var(--primary);">Módulos e Medidas Detectados pela IA:</h4>
-                        <button id="btnConverterProjeto" onclick="converterProjetoEmOrcamento()" style="width:auto; background:var(--success); padding:8px 18px;">⚡ Converter em Orçamento Completo</button>
-                    </div>
-
-                    <div style="overflow-x:auto;">
-                        <table id="tabelaModulosProjeto">
-                            <thead>
-                                <tr><th>Ambiente</th><th>Módulo</th><th>Dimensões (L x A x P)</th><th>Portas</th><th>Gavetas</th><th>Prateleiras</th><th>Obs Técnicas</th></tr>
-                            </thead>
-                            <tbody></tbody>
-                        </table>
-                    </div>
+                <!-- Lista de Padrões Cadastrados -->
+                <div id="listaPadroesContainer">
+                    <p style="text-align:center; color:var(--text-muted); padding:20px;">Carregando padrões da oficina...</p>
                 </div>
-
-                <div id="resultadoOrcamentoConvertido" class="result-box" style="margin-top:16px;"></div>
             </div>
         </div>
 
-        <!-- ABA 2: DASHBOARD & ESTEIRA DE PRODUÇÃO -->
+        <!-- ABA 3: ESTEIRA DE PRODUÇÃO & DASHBOARD -->
         <div id="tab-dashboard" class="tab-content">
             <div class="stats-grid">
                 <div class="stat-card">
@@ -244,20 +287,13 @@
             </div>
         </div>
 
-        <!-- ABA 3: GESTÃO DE ESTOQUE INTELIGENTE -->
+        <!-- ABA 4: GESTÃO DE ESTOQUE & INSUMOS -->
         <div id="tab-estoque" class="tab-content">
             <div class="grid">
-                <!-- Cadastro e Ajuste de Estoque -->
+                <!-- Cadastro Rápido de Estoque -->
                 <div class="card">
                     <div class="card-title"><span>➕ Cadastrar / Ajustar Estoque</span></div>
-                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Cadastre por formulário ou por áudio falando o preço:</p>
-                    
-                    <div class="audio-bar">
-                        <button type="button" class="btn-audio" id="btnGravarAudioInsumo" onclick="gravarAudioParaInsumo()">🎙️ Falar Preço (Áudio Groq)</button>
-                        <span id="statusAudioInsumo" style="font-size:12px; color:var(--text-muted); display:flex; align-items:center;"></span>
-                    </div>
-
-                    <input type="text" id="insumoNome" placeholder="Nome do Insumo (Ex: MDF Branco TX 15mm)">
+                    <input type="text" id="insumoNome" placeholder="Nome do Insumo (Ex: MDF Branco TX 15mm 2,75x1,85)">
                     <div style="display:flex; gap:8px;">
                         <select id="insumoCategoria">
                             <option value="chapa">Chapa (MDF/MDP)</option>
@@ -276,15 +312,14 @@
                         </select>
                     </div>
                     <div style="display:flex; gap:8px;">
-                        <input type="number" id="insumoPreco" step="0.01" placeholder="Preço de Custo (R$)">
-                        <input type="number" id="insumoQtdEstoque" step="0.1" placeholder="Qtd em Estoque">
+                        <input type="number" id="insumoPreco" step="0.01" placeholder="Preço Custo (R$)">
+                        <input type="number" id="insumoQtdEstoque" step="0.1" placeholder="Qtd Estoque">
                         <input type="number" id="insumoMinimo" step="0.1" placeholder="Estoque Mínimo">
                     </div>
-                    <button onclick="cadastrarInsumoManual()">💾 Salvar no Estoque</button>
-                    <div id="resultadoInsumoManual" class="result-box"></div>
+                    <button onclick="cadastrarInsumoManual()">💾 Salvar Insumo</button>
                 </div>
 
-                <!-- Lista de Estoque & Alertas -->
+                <!-- Tabela de Níveis de Estoque -->
                 <div class="card">
                     <div class="card-title">
                         <span>🪵 Níveis de Estoque na Oficina</span>
@@ -304,31 +339,7 @@
             </div>
         </div>
 
-        <!-- ABA: DIRETRIZES DA MARCENARIA (ESTILO ZFIT) -->
-        <div id="tab-diretrizes" class="tab-content">
-            <div class="card">
-                <div class="card-title"><span>⚙️ Diretrizes Construtivas & Perfil Mestre (Estilo ZFit)</span></div>
-                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">
-                    Assim como no ZFit, este é o <b>Manual de Padrões da Oficina</b>. A IA lê e aplica estas instruções em todos os orçamentos, transcrições de áudio e leitura de plantas. Altere os padrões para a IA calcular exatamente como a sua marcenaria trabalha:
-                </p>
-
-                <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
-                    <button type="button" class="btn-audio" onclick="aplicarPresetDiretriz('alto_padrao')">✨ Padrão Alto Padrão (MDF 18/15 + Slow)</button>
-                    <button type="button" class="btn-audio" onclick="aplicarPresetDiretriz('economico')">🏷️ Padrão Linha Branca / Reta</button>
-                    <button type="button" class="btn-audio" onclick="aplicarPresetDiretriz('dormitorio')">🛏️ Padrão Dormitórios / Roupeiro</button>
-                    <button type="button" class="btn-audio" onclick="carregarDiretrizes()">🔄 Recarregar Salvas</button>
-                </div>
-
-                <textarea id="campoDiretrizesIa" rows="12" style="font-family:monospace; font-size:13px; line-height:1.6;" placeholder="Carregando diretrizes da oficina..."></textarea>
-                
-                <div style="display:flex; justify-content:flex-end;">
-                    <button id="btnSalvarDiretrizes" onclick="salvarDiretrizes()" style="width:auto; padding:12px 28px; background:var(--primary);">💾 Salvar Diretrizes no Cérebro da IA</button>
-                </div>
-                <div id="resultadoDiretrizes" class="result-box"></div>
-            </div>
-        </div>
-
-        <!-- ABA 4: CANAIS (TELEGRAM & WHATSAPP) -->
+        <!-- ABA 5: CANAIS & CONEXÕES (TELEGRAM, WHATSAPP & MCP) -->
         <div id="tab-canais" class="tab-content">
             <div class="grid">
                 <div class="card">
@@ -351,48 +362,13 @@
                     <p style="font-size:12px; color:var(--text-muted);">Conecte seu WhatsApp via Evolution API para receber áudios e pedidos direto no WhatsApp do marceneiro!</p>
                 </div>
             </div>
-        </div>
 
-        <!-- ABA 5: CONECTAR MCP (MODEL CONTEXT PROTOCOL) -->
-        <div id="tab-mcp" class="tab-content">
             <div class="card">
-                <div class="card-title"><span>⚡ Conectar Agentes IA Externos (Claude, ChatGPT, Antigravity)</span></div>
-                <p style="font-size:14px; color:var(--text-muted); margin-bottom:16px;">O <b>MarcenariaAssistente</b> expõe nativamente um servidor <b>Model Context Protocol (MCP)</b> compatível com Claude Desktop, ChatGPT e agentes Antigravity. Com isso, sua IA pode criar orçamentos, ajustar estoques e alterar status de produção automaticamente!</p>
-                
-                <div style="background:var(--box-bg); padding:16px; border-radius:10px; margin-bottom:16px; border:1px solid var(--border);">
-                    <div style="font-weight:600; font-size:14px; margin-bottom:8px;">Configuração do Claude Desktop / Antigravity (<code>mcp.json</code>):</div>
-                    <pre style="font-family:monospace; font-size:12px; overflow-x:auto;">{
-  "mcpServers": {
-    "marcenaria": {
-      "url": "https://marcenariaassistente.onrender.com/mcp",
-      "headers": {
-        "Authorization": "Bearer SEU_MCP_API_KEY"
-      }
-    }
-  }
-}</pre>
-                </div>
-
-                <div class="grid">
-                    <div style="background:var(--surface); border:1px solid var(--border); padding:14px; border-radius:8px;">
-                        <b style="color:var(--primary);">🛠️ Ferramentas Disponíveis no MCP:</b>
-                        <ul style="font-size:13px; margin-top:8px; padding-left:18px; color:var(--text-muted);">
-                            <li><code>criar_orcamento</code> - Interpreta pedidos e gera orçamentos</li>
-                            <li><code>listar_insumos</code> - Consulta estoque e preços atuais</li>
-                            <li><code>ajustar_estoque_insumo</code> - Atualiza quantidade e estoque mínimo</li>
-                            <li><code>alterar_status_orcamento</code> - Avança produção e debita estoque</li>
-                            <li><code>obter_pedido_madeireira</code> - Gera texto de compras para WhatsApp</li>
-                            <li><code>atualizar_parametros</code> - Ajusta diária e margem de lucro</li>
-                        </ul>
-                    </div>
-                    <div style="background:var(--surface); border:1px solid var(--border); padding:14px; border-radius:8px;">
-                        <b style="color:var(--success);">💡 Exemplos de Comandos para sua IA:</b>
-                        <p style="font-size:13px; margin-top:8px; color:var(--text-muted);">
-                            • <i>"IA, cria um orçamento de um armário de 3 portas para o cliente Roberto"</i><br>
-                            • <i>"Qual é o saldo de MDF Branco 15mm no estoque agora?"</i><br>
-                            • <i>"Aprova o orçamento #3 e me dá o pedido para mandar na madeireira"</i>
-                        </p>
-                    </div>
+                <div class="card-title"><span>⚡ Conectar Agentes IA (MCP Server)</span></div>
+                <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">Compatível com Claude Desktop, ChatGPT e Antigravity para controle por linguagem natural:</p>
+                <div style="background:var(--box-bg); padding:12px; border-radius:8px; font-size:12.5px; font-family:monospace; border:1px solid var(--border);">
+                    URL: https://marcenariaassistente.onrender.com/mcp<br>
+                    Header: Authorization: Bearer SEU_MCP_API_KEY
                 </div>
             </div>
         </div>
@@ -400,7 +376,11 @@
     </div>
 
     <script>
-        let ultimoOrcamentoId = null;
+        let arquivoAnexoSelecionado = null;
+        let gravando = false;
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let padroesCarregados = [];
 
         // Tema Claro / Escuro
         function initTheme() {
@@ -424,19 +404,408 @@
             document.getElementById('tab-' + tab).classList.add('active');
             if(tab === 'dashboard') carregarDashboard();
             if(tab === 'estoque') carregarInsumos();
-            if(tab === 'diretrizes') carregarDiretrizes();
+            if(tab === 'padroes') carregarPadroesCrud();
         }
 
-        // Carregar Dashboard & Esteira
+        // Anexos no Chat
+        function onFileSelected(input) {
+            if(input.files && input.files.length > 0) {
+                arquivoAnexoSelecionado = input.files[0];
+                document.getElementById('attachmentName').innerText = '📎 ' + arquivoAnexoSelecionado.name;
+                document.getElementById('attachmentPreview').style.display = 'inline-flex';
+            }
+        }
+        function limparAnexo() {
+            arquivoAnexoSelecionado = null;
+            document.getElementById('chatFileInput').value = '';
+            document.getElementById('attachmentPreview').style.display = 'none';
+        }
+
+        function handleChatKeyDown(e) {
+            if(e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                enviarAssistente();
+            }
+        }
+
+        // Gravação de Áudio no Chat (Groq Whisper)
+        async function toggleChatAudio() {
+            const btn = document.getElementById('btnChatMic');
+            const status = document.getElementById('chatStatusHelp');
+
+            if(!gravando) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+                    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                    mediaRecorder.onstop = async () => {
+                        const audioBlob = new Blob(audioChunks, { type: 'audio/ogg' });
+                        status.innerText = 'Transcrevendo áudio com Groq Whisper...';
+                        const form = new FormData();
+                        form.append('audio', audioBlob, 'audio.ogg');
+                        try {
+                            const res = await fetch('/api/web/audio-transcrever', { method: 'POST', body: form });
+                            const data = await res.json();
+                            if(data.texto) {
+                                document.getElementById('chatInputText').value = data.texto;
+                                status.innerText = '✅ Áudio transcrito com sucesso!';
+                                setTimeout(() => status.innerText = '', 3000);
+                            } else {
+                                status.innerText = '⚠️ ' + (data.erro || 'Não foi possível transcrever.');
+                            }
+                        } catch(err) {
+                            status.innerText = 'Erro ao transcrever áudio.';
+                        }
+                    };
+                    mediaRecorder.start();
+                    gravando = true;
+                    btn.classList.add('recording');
+                    status.innerText = '🎙️ Gravando áudio... Clique novamente para finalizar.';
+                } catch(e) {
+                    alert('Permissão de microfone necessária: ' + e);
+                }
+            } else {
+                mediaRecorder.stop();
+                gravando = false;
+                btn.classList.remove('recording');
+            }
+        }
+
+        // Envio Unificado para o Assistente IA
+        async function enviarAssistente() {
+            const inputEl = document.getElementById('chatInputText');
+            const texto = inputEl.value.trim();
+            const stream = document.getElementById('chatStream');
+            const btnSend = document.getElementById('btnChatSend');
+            const statusHelp = document.getElementById('chatStatusHelp');
+
+            if(!texto && !arquivoAnexoSelecionado) return;
+
+            // Renderiza mensagem do usuário
+            const userMsgDiv = document.createElement('div');
+            userMsgDiv.className = 'chat-msg user';
+            let userHtml = '';
+            if(arquivoAnexoSelecionado) {
+                userHtml += `<div style="font-weight:600; margin-bottom:4px;">📎 ${arquivoAnexoSelecionado.name}</div>`;
+            }
+            if(texto) {
+                userHtml += `<div>${texto.replace(/\n/g, '<br>')}</div>`;
+            }
+            userMsgDiv.innerHTML = userHtml;
+            stream.appendChild(userMsgDiv);
+            stream.scrollTop = stream.scrollHeight;
+
+            // Limpa input
+            inputEl.value = '';
+            const arquivoEnviado = arquivoAnexoSelecionado;
+            limparAnexo();
+
+            btnSend.disabled = true;
+            statusHelp.innerText = 'Processando com IA...';
+
+            // Placeholder de resposta
+            const assistantMsgDiv = document.createElement('div');
+            assistantMsgDiv.className = 'chat-msg assistant';
+            assistantMsgDiv.innerHTML = '⏳ <i>Pensando e estruturando dados com a IA...</i>';
+            stream.appendChild(assistantMsgDiv);
+            stream.scrollTop = stream.scrollHeight;
+
+            try {
+                const form = new FormData();
+                if(texto) form.append('texto', texto);
+                if(arquivoEnviado) form.append('arquivo', arquivoEnviado);
+
+                const res = await fetch('/api/web/assistente', { method: 'POST', body: form });
+                const data = await res.json();
+
+                if(!res.ok || data.tipo === 'erro') {
+                    assistantMsgDiv.innerHTML = `⚠️ <b>Atenção:</b> ${data.mensagem || data.erro || 'Ocorreu um erro ao processar.'}`;
+                    return;
+                }
+
+                // Renderiza Card de acordo com o tipo
+                if(data.tipo === 'orcamento') {
+                    assistantMsgDiv.innerHTML = `
+                        <div style="font-size:15px; font-weight:700; color:var(--primary); margin-bottom:8px;">${data.mensagem}</div>
+                        <div style="font-size:13px; font-family:monospace; background:var(--box-bg); padding:12px; border-radius:8px; border:1px solid var(--border); white-space:pre-wrap; margin-bottom:12px;">${data.resumo}</div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <a href="/api/web/pdf/${data.orcamentoId}" target="_blank" style="text-decoration:none;"><button style="background:var(--success);">📄 PDF do Cliente</button></a>
+                            <a href="/api/web/orcamentos/${data.orcamentoId}/ordem-servico" target="_blank" style="text-decoration:none;"><button style="background:#1E293B;">🔨 Ficha de Corte / OS</button></a>
+                            <button onclick="copiarPedidoMadeireira('${data.orcamentoId}')" style="background:var(--accent);">📋 Copiar Lista Madeireira</button>
+                        </div>
+                    `;
+                }
+                else if(data.tipo === 'nota_fiscal') {
+                    let itensHtml = '';
+                    if(Array.isArray(data.itens)) {
+                        itensHtml = data.itens.map(it => `• <b>${it.nome}</b> (${it.categoria}): R$ ${Number(it.precoUnitario || 0).toFixed(2)}/${it.unidade}`).join('<br>');
+                    }
+                    assistantMsgDiv.innerHTML = `
+                        <div style="font-size:15px; font-weight:700; color:var(--success); margin-bottom:8px;">${data.mensagem}</div>
+                        <div style="font-size:12.5px; background:var(--box-bg); padding:10px; border-radius:8px; border:1px solid var(--border); margin-bottom:10px;">
+                            ${itensHtml}
+                        </div>
+                        <button onclick="switchTab('estoque')" style="width:auto; padding:6px 14px; font-size:12px; background:var(--primary);">🪵 Ver Estoque Atualizado</button>
+                    `;
+                }
+                else if(data.tipo === 'projeto_arquitetura') {
+                    let modulosHtml = '';
+                    if(Array.isArray(data.modulos)) {
+                        modulosHtml = `
+                            <table style="margin:10px 0; font-size:12px;">
+                                <thead><tr><th>Ambiente</th><th>Módulo</th><th>Medidas (L x A x P)</th><th>Portas/Gavetas</th><th>Obs</th></tr></thead>
+                                <tbody>
+                                    ${data.modulos.map(m => `
+                                        <tr>
+                                            <td><b>${m.ambiente}</b></td>
+                                            <td>${m.nome}</td>
+                                            <td>${(m.larguraM * 100).toFixed(0)} x ${(m.alturaM * 100).toFixed(0)} x ${(m.profundidadeM * 100).toFixed(0)} cm</td>
+                                            <td>${m.portas} port / ${m.gavetas} gav</td>
+                                            <td style="color:var(--text-muted); font-size:11px;">${m.observacoesTecnicas || '-'}</td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        `;
+                    }
+                    let avisosHtml = '';
+                    if(Array.isArray(data.avisosTecnicos) && data.avisosTecnicos.length > 0) {
+                        avisosHtml = `<div style="font-size:12px; color:var(--warning); margin-bottom:10px;">⚠️ <b>Alertas de Obra:</b><br>${data.avisosTecnicos.map(a => '• ' + a).join('<br>')}</div>`;
+                    }
+
+                    window._ultimoProjetoAssistente = data.projetoOriginal;
+
+                    assistantMsgDiv.innerHTML = `
+                        <div style="font-size:15px; font-weight:700; color:var(--primary); margin-bottom:8px;">${data.mensagem}</div>
+                        ${modulosHtml}
+                        ${avisosHtml}
+                        <button onclick="converterProjetoAssistente()" style="width:auto; background:var(--success); padding:8px 18px;">⚡ Converter em Orçamento Completo</button>
+                    `;
+                }
+                else if(data.tipo === 'padrao_salvo') {
+                    assistantMsgDiv.innerHTML = `
+                        <div style="font-size:15px; font-weight:700; color:var(--success); margin-bottom:8px;">${data.mensagem}</div>
+                        <p style="font-size:13px; color:var(--text-muted);">As regras já foram incorporadas no cérebro da oficina para as próximas cotações.</p>
+                        <button onclick="switchTab('padroes')" style="width:auto; padding:6px 14px; font-size:12px; background:var(--primary); margin-top:8px;">⚙️ Gerenciar Padrões</button>
+                    `;
+                }
+                else {
+                    assistantMsgDiv.innerHTML = data.mensagem || 'Processado com sucesso.';
+                }
+
+            } catch(e) {
+                assistantMsgDiv.innerHTML = `⚠️ <b>Erro:</b> Falha na comunicação com o assistente: ${e}`;
+            } finally {
+                btnSend.disabled = false;
+                statusHelp.innerText = '';
+                stream.scrollTop = stream.scrollHeight;
+            }
+        }
+
+        async function converterProjetoAssistente() {
+            if(!window._ultimoProjetoAssistente) return;
+            const stream = document.getElementById('chatStream');
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'chat-msg assistant';
+            msgDiv.innerHTML = '⏳ <i>Calculando chapas, fitas e diárias da oficina a partir do projeto...</i>';
+            stream.appendChild(msgDiv);
+            stream.scrollTop = stream.scrollHeight;
+
+            try {
+                const res = await fetch('/api/web/projeto-arquitetura/converter', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ cliente: 'Cliente do Projeto', projeto: window._ultimoProjetoAssistente })
+                });
+                const data = await res.json();
+                if(data.erro) {
+                    msgDiv.innerHTML = '⚠️ Erro ao converter projeto: ' + data.erro;
+                } else {
+                    msgDiv.innerHTML = `
+                        <div style="font-size:15px; font-weight:700; color:var(--success); margin-bottom:8px;">🎉 Orçamento #${data.numero} Criado com Sucesso a partir do Projeto!</div>
+                        <div style="font-size:13px; font-family:monospace; background:var(--box-bg); padding:12px; border-radius:8px; border:1px solid var(--border); white-space:pre-wrap; margin-bottom:12px;">${data.resumo}</div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <a href="/api/web/pdf/${data.orcamentoId}" target="_blank" style="text-decoration:none;"><button style="background:var(--success);">📄 PDF do Cliente</button></a>
+                            <a href="/api/web/orcamentos/${data.orcamentoId}/ordem-servico" target="_blank" style="text-decoration:none;"><button style="background:#1E293B;">🔨 Ficha de Corte / OS</button></a>
+                            <button onclick="copiarPedidoMadeireira('${data.orcamentoId}')" style="background:var(--accent);">📋 Copiar Lista Madeireira</button>
+                        </div>
+                    `;
+                    carregarDashboard();
+                }
+            } catch(e) {
+                msgDiv.innerHTML = 'Falha ao converter projeto: ' + e;
+            } finally {
+                stream.scrollTop = stream.scrollHeight;
+            }
+        }
+
+        // ================= CRUD DE PADRÕES (ZFIT) =================
+        async function carregarPadroesCrud() {
+            const container = document.getElementById('listaPadroesContainer');
+            try {
+                const res = await fetch('/api/web/padroes');
+                const padroes = await res.json();
+                padroesCarregados = Array.isArray(padroes) ? padroes : [];
+
+                if(padroesCarregados.length === 0) {
+                    container.innerHTML = '<p style="text-align:center; color:var(--text-muted); padding:20px;">Nenhum padrão cadastrado ainda. Clique em "➕ Novo Padrão" para cadastrar.</p>';
+                    return;
+                }
+
+                container.innerHTML = padroesCarregados.map(p => `
+                    <div class="padrao-card">
+                        <div class="padrao-header">
+                            <div>
+                                <b style="font-size:14px; color:var(--primary);">${p.titulo}</b>
+                                <span class="badge-primary" style="margin-left:6px;">${p.categoria}</span>
+                                ${p.ativo ? '<span class="badge" style="margin-left:4px;">ATIVO</span>' : '<span class="badge-danger" style="margin-left:4px;">INATIVO</span>'}
+                            </div>
+                            <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;">
+                                <input type="checkbox" ${p.ativo ? 'checked' : ''} onchange="toggleAtivoPadrao('${p.id}', this.checked)" style="width:auto; margin:0;">
+                                Usar na IA
+                            </label>
+                        </div>
+                        <div class="padrao-conteudo">${p.conteudo}</div>
+                        <div class="padrao-actions">
+                            <button onclick="editarPadrao('${p.id}')" style="background:none; border:1px solid var(--border); color:var(--text); padding:4px 10px; font-size:11.5px;">✏️ Editar</button>
+                            <button onclick="excluirPadrao('${p.id}')" style="background:none; border:1px solid var(--danger); color:var(--danger); padding:4px 10px; font-size:11.5px;">🗑️ Excluir</button>
+                        </div>
+                    </div>
+                `).join('');
+
+            } catch(e) {
+                container.innerHTML = '<p style="color:var(--danger); text-align:center;">Erro ao carregar padrões: ' + e + '</p>';
+            }
+        }
+
+        function abrirModalPadrao() {
+            document.getElementById('editPadraoId').value = '';
+            document.getElementById('padraoInputTitulo').value = '';
+            document.getElementById('padraoInputCategoria').value = 'geral';
+            document.getElementById('padraoInputConteudo').value = '';
+            document.getElementById('padraoInputAtivo').checked = true;
+            document.getElementById('formPadraoTitulo').innerText = '➕ Cadastrar Novo Padrão';
+            document.getElementById('formPadraoContainer').style.display = 'block';
+        }
+
+        function fecharModalPadrao() {
+            document.getElementById('formPadraoContainer').style.display = 'none';
+        }
+
+        function editarPadrao(id) {
+            const p = padroesCarregados.find(x => x.id === id);
+            if(!p) return;
+            document.getElementById('editPadraoId').value = p.id;
+            document.getElementById('padraoInputTitulo').value = p.titulo;
+            document.getElementById('padraoInputCategoria').value = p.categoria;
+            document.getElementById('padraoInputConteudo').value = p.conteudo;
+            document.getElementById('padraoInputAtivo').checked = p.ativo;
+            document.getElementById('formPadraoTitulo').innerText = '✏️ Editar Padrão da Oficina';
+            document.getElementById('formPadraoContainer').style.display = 'block';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function salvarPadraoCrud() {
+            const id = document.getElementById('editPadraoId').value;
+            const titulo = document.getElementById('padraoInputTitulo').value.trim();
+            const categoria = document.getElementById('padraoInputCategoria').value;
+            const conteudo = document.getElementById('padraoInputConteudo').value.trim();
+            const ativo = document.getElementById('padraoInputAtivo').checked;
+
+            if(!titulo || !conteudo) return alert('Título e conteúdo são obrigatórios.');
+
+            try {
+                if(id) {
+                    await fetch(`/api/web/padroes/${id}`, {
+                        method: 'PUT',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ titulo, categoria, conteudo, ativo })
+                    });
+                } else {
+                    await fetch('/api/web/padroes', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ titulo, categoria, conteudo, ativo })
+                    });
+                }
+                fecharModalPadrao();
+                carregarPadroesCrud();
+            } catch(e) {
+                alert('Erro ao salvar padrão: ' + e);
+            }
+        }
+
+        async function toggleAtivoPadrao(id, ativo) {
+            try {
+                await fetch(`/api/web/padroes/${id}/toggle`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ ativo })
+                });
+                carregarPadroesCrud();
+            } catch(e) {
+                alert('Erro ao alterar status do padrão: ' + e);
+            }
+        }
+
+        async function excluirPadrao(id) {
+            if(!confirm('Tem certeza que deseja excluir este padrão?')) return;
+            try {
+                await fetch(`/api/web/padroes/${id}`, { method: 'DELETE' });
+                carregarPadroesCrud();
+            } catch(e) {
+                alert('Erro ao excluir padrão: ' + e);
+            }
+        }
+
+        // Gravar áudio no padrão
+        async function toggleAudioPadrao() {
+            const btn = document.getElementById('btnMicPadrao');
+            if(!gravando) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+                    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                    mediaRecorder.onstop = async () => {
+                        const audioBlob = new Blob(audioChunks, { type: 'audio/ogg' });
+                        btn.innerText = 'Transcrevendo...';
+                        const form = new FormData();
+                        form.append('audio', audioBlob, 'audio.ogg');
+                        try {
+                            const res = await fetch('/api/web/audio-transcrever', { method: 'POST', body: form });
+                            const data = await res.json();
+                            if(data.texto) {
+                                const campo = document.getElementById('padraoInputConteudo');
+                                campo.value = (campo.value ? campo.value + '\n' : '') + data.texto;
+                            }
+                        } catch(err) {}
+                        btn.innerText = '🎙️ Falar Padrão (Groq)';
+                    };
+                    mediaRecorder.start();
+                    gravando = true;
+                    btn.classList.add('recording');
+                    btn.innerText = '⏹️ Parar Gravação';
+                } catch(e) {
+                    alert('Permissão de microfone necessária: ' + e);
+                }
+            } else {
+                mediaRecorder.stop();
+                gravando = false;
+                btn.classList.remove('recording');
+            }
+        }
+
+        // ================= ESTEIRA & DASHBOARD =================
         async function carregarDashboard() {
             try {
                 const res = await fetch('/api/web/dashboard');
                 const d = await res.json();
-                document.getElementById('dashTotalOrcamentos').innerText = d.totalOrcamentos || 0;
-                document.getElementById('dashFaturamento').innerText = 'R$ ' + Number(d.faturamentoEstimado || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2});
-                document.getElementById('dashLucro').innerText = 'R$ ' + Number(d.lucroEstimado || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2});
+                document.getElementById('dashTotalOrcamentos').innerText = d.totalOrcamentos || d.total_orcamentos || 0;
+                document.getElementById('dashFaturamento').innerText = 'R$ ' + Number(d.faturamentoEstimado || d.faturamento_estimado || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2});
+                document.getElementById('dashLucro').innerText = 'R$ ' + Number(d.lucroEstimado || d.lucro_estimado || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2});
 
-                // Carrega orçamentos completos para a esteira
                 const resOrcs = await fetch('/api/web/orcamentos');
                 const orcs = await resOrcs.json();
 
@@ -449,7 +818,7 @@
                 
                 orcs.forEach(o => {
                     const tr = document.createElement('tr');
-                    const dt = new Date(o.criadoEm).toLocaleDateString('pt-BR');
+                    const dt = new Date(o.criadoEm || o.criado_em).toLocaleDateString('pt-BR');
                     
                     let badgeClass = 'badge';
                     if(o.status === 'aprovado') badgeClass = 'badge-purple';
@@ -460,15 +829,15 @@
 
                     tr.innerHTML = `
                         <td><b>#${o.numero}</b></td>
-                        <td>${o.clienteNome}</td>
+                        <td>${o.clienteNome || o.cliente_nome}</td>
                         <td>${dt}</td>
-                        <td><b>R$ ${Number(o.precoFinal).toFixed(2)}</b></td>
-                        <td><span class="${badgeClass}">${o.status.toUpperCase()}</span></td>
+                        <td><b>R$ ${Number(o.precoFinal || o.preco_final || 0).toFixed(2)}</b></td>
+                        <td><span class="${badgeClass}">${(o.status || '').toUpperCase()}</span></td>
                         <td>
-                            <select onchange="alterarStatus('${o.id}', this.value)" style="padding:4px 8px; font-size:12px; margin:0;">
+                            <select onchange="alterarStatus('${o.id}', this.value)" style="padding:4px 8px; font-size:11.5px; margin:0;">
                                 <option value="" disabled selected>Alterar...</option>
                                 <option value="enviado">Enviado</option>
-                                <option value="aprovado">Aprovado (Baixa)</option>
+                                <option value="aprovado">Aprovado (Baixa Estoque)</option>
                                 <option value="em_producao">Em Produção</option>
                                 <option value="pronto">Pronto</option>
                                 <option value="entregue">Entregue</option>
@@ -488,7 +857,6 @@
             }
         }
 
-        // Alterar Status com Baixa de Estoque
         async function alterarStatus(id, novoStatus) {
             try {
                 const res = await fetch(`/api/web/orcamentos/${id}/status`, {
@@ -505,7 +873,6 @@
             }
         }
 
-        // Copiar Lista para Madeireira
         async function copiarPedidoMadeireira(orcId) {
             if(!orcId) return alert('Selecione ou gere um orçamento primeiro.');
             try {
@@ -520,14 +887,14 @@
             }
         }
 
-        // Carregar Insumos & Estoque
+        // ================= ESTOQUE & INSUMOS =================
         async function carregarInsumos() {
             try {
                 const res = await fetch('/api/web/insumos');
                 const dados = await res.json();
                 const tbody = document.querySelector('#tabelaInsumos tbody');
                 tbody.innerHTML = '';
-                if(!dados || dados.length === 0) {
+                if(!dados || !Array.isArray(dados) || dados.length === 0) {
                     tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Nenhum insumo cadastrado.</td></tr>';
                     return;
                 }
@@ -560,7 +927,6 @@
             }
         }
 
-        // Cadastro Manual de Insumo no Estoque
         async function cadastrarInsumoManual() {
             const nome = document.getElementById('insumoNome').value.trim();
             const categoria = document.getElementById('insumoCategoria').value;
@@ -568,11 +934,8 @@
             const preco = parseFloat(document.getElementById('insumoPreco').value);
             const estoque = parseFloat(document.getElementById('insumoQtdEstoque').value) || 0;
             const minimo = parseFloat(document.getElementById('insumoMinimo').value) || 0;
-            const resBox = document.getElementById('resultadoInsumoManual');
 
             if(!nome || isNaN(preco) || preco <= 0) return alert('Preencha o nome e um preço válido.');
-            resBox.style.display = 'block';
-            resBox.innerText = 'Salvando no banco Supabase...';
 
             try {
                 const res = await fetch('/api/web/insumos', {
@@ -588,366 +951,14 @@
                         body: JSON.stringify({ quantidade: estoque, minimo: minimo })
                     });
                 }
-                resBox.innerText = '✅ Insumo e estoque salvos com sucesso!';
+                alert('✅ Insumo cadastrado com sucesso!');
                 document.getElementById('insumoNome').value = '';
                 document.getElementById('insumoPreco').value = '';
                 document.getElementById('insumoQtdEstoque').value = '';
                 document.getElementById('insumoMinimo').value = '';
                 carregarInsumos();
             } catch (e) {
-                resBox.innerText = 'Falha ao salvar: ' + e;
-            }
-        }
-
-        // Gravação de Áudio via Web MediaRecorder
-        let mediaRecorder;
-        let audioChunks = [];
-        let gravando = false;
-
-        async function toggleGravacaoAudio(targetInputId) {
-            const btn = document.getElementById('btnGravarAudio');
-            const status = document.getElementById('statusAudio');
-
-            if(!gravando) {
-                try {
-                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                    mediaRecorder = new MediaRecorder(stream);
-                    audioChunks = [];
-                    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
-                    mediaRecorder.onstop = async () => {
-                        const audioBlob = new Blob(audioChunks, { type: 'audio/ogg' });
-                        status.innerText = 'Transcrevendo via Groq...';
-                        const form = new FormData();
-                        form.append('audio', audioBlob, 'gravacao.ogg');
-                        try {
-                            const res = await fetch('/api/web/audio-transcrever', { method: 'POST', body: form });
-                            const data = await res.json();
-                            if(data.texto) {
-                                document.getElementById(targetInputId).value = data.texto;
-                                status.innerText = '✅ Transcrito!';
-                            } else {
-                                status.innerText = 'Falha: ' + (data.erro || 'sem texto');
-                            }
-                        } catch (err) {
-                            status.innerText = 'Erro ao transcrever.';
-                        }
-                    };
-                    mediaRecorder.start();
-                    gravando = true;
-                    btn.classList.add('recording');
-                    btn.innerText = '⏹️ Parar Gravação';
-                    status.innerText = 'Gravando...';
-                } catch (e) {
-                    alert('Permissão de microfone necessária: ' + e);
-                }
-            } else {
-                mediaRecorder.stop();
-                gravando = false;
-                btn.classList.remove('recording');
-                btn.innerText = '🎙️ Gravar Áudio (Groq Whisper)';
-            }
-        }
-
-        // Gravar áudio direto para insumo
-        async function gravarAudioParaInsumo() {
-            const btn = document.getElementById('btnGravarAudioInsumo');
-            const status = document.getElementById('statusAudioInsumo');
-            const resBox = document.getElementById('resultadoInsumoManual');
-
-            if(!gravando) {
-                try {
-                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                    mediaRecorder = new MediaRecorder(stream);
-                    audioChunks = [];
-                    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
-                    mediaRecorder.onstop = async () => {
-                        const audioBlob = new Blob(audioChunks, { type: 'audio/ogg' });
-                        status.innerText = 'Processando com Groq...';
-                        resBox.style.display = 'block';
-                        resBox.innerText = 'Transcrevendo e cadastrando insumo...';
-                        const form = new FormData();
-                        form.append('audio', audioBlob, 'insumo.ogg');
-                        try {
-                            const res = await fetch('/api/web/insumos/audio', { method: 'POST', body: form });
-                            const data = await res.json();
-                            if(data.itens && data.itens.length > 0) {
-                                resBox.innerText = `✅ Insumos adicionados via áudio:\n` + data.itens.map(i => `• ${i.nome}: R$ ${i.precoUnitario}`).join('\n');
-                                carregarInsumos();
-                            } else {
-                                resBox.innerText = data.aviso || 'Áudio transcrito: ' + data.transcricao;
-                            }
-                            status.innerText = '';
-                        } catch (err) {
-                            resBox.innerText = 'Erro ao processar áudio: ' + err;
-                            status.innerText = '';
-                        }
-                    };
-                    mediaRecorder.start();
-                    gravando = true;
-                    btn.classList.add('recording');
-                    btn.innerText = '⏹️ Parar Gravação';
-                    status.innerText = 'Gravando...';
-                } catch (e) {
-                    alert('Permissão de microfone necessária: ' + e);
-                }
-            } else {
-                mediaRecorder.stop();
-                gravando = false;
-                btn.classList.remove('recording');
-                btn.innerText = '🎙️ Falar Preço (Áudio Groq)';
-            }
-        }
-
-        // Gerar Orçamento
-        async function gerarOrcamento() {
-            const texto = document.getElementById('pedidoTexto').value.trim();
-            if(!texto) return alert('Digite ou grave a descrição do móvel.');
-            const btn = document.getElementById('btnOrcamento');
-            const resBox = document.getElementById('resultadoOrcamento');
-            const pdfBox = document.getElementById('pdfDownload');
-            btn.disabled = true;
-            btn.innerText = '⚡ Calculando com Groq Turbo...';
-            resBox.style.display = 'block';
-            resBox.innerText = 'Processando em menos de 1 segundo...';
-            pdfBox.style.display = 'none';
-
-            try {
-                const res = await fetch('/api/web/orcamento', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ pedido: texto })
-                });
-                const data = await res.json();
-                if(data.erro) {
-                    resBox.innerText = 'Erro: ' + data.erro;
-                } else {
-                    resBox.innerText = data.resumo;
-                    if(data.orcamentoId) {
-                        ultimoOrcamentoId = data.orcamentoId;
-                        document.getElementById('btnPdf').href = '/api/web/pdf/' + data.orcamentoId;
-                        if(document.getElementById('btnOs')) {
-                            document.getElementById('btnOs').href = '/api/web/orcamentos/' + data.orcamentoId + '/ordem-servico';
-                        }
-                        pdfBox.style.display = 'flex';
-                    }
-                }
-            } catch (e) {
-                resBox.innerText = 'Falha ao processar orçamento: ' + e;
-            } finally {
-                btn.disabled = false;
-                btn.innerText = '⚡ Calcular Orçamento Instantâneo';
-            }
-        }
-
-        // Upload de Nota Fiscal
-        async function enviarNota() {
-            const fileInput = document.getElementById('arquivoNota');
-            if(!fileInput.files || fileInput.files.length === 0) return alert('Selecione uma foto ou PDF de nota fiscal.');
-            const btn = document.getElementById('btnNota');
-            const resBox = document.getElementById('resultadoNota');
-            btn.disabled = true;
-            btn.innerText = 'Extraindo com Visão Computacional...';
-            resBox.style.display = 'block';
-            resBox.innerText = 'Enviando imagem/PDF para Gemini 3.8 Flash...';
-
-            try {
-                const form = new FormData();
-                form.append('arquivo', fileInput.files[0]);
-                const res = await fetch('/api/web/nota-fiscal', { method: 'POST', body: form });
-                const data = await res.json();
-                if(data.erro) {
-                    resBox.innerText = 'Erro: ' + data.erro;
-                } else {
-                    let txt = `✅ Fornecedor: ${data.fornecedor || 'Não identificado'}\nItens extraídos e salvos no banco:\n`;
-                    data.itens.forEach(it => {
-                        txt += `• ${it.nome} (${it.categoria}): R$ ${it.precoUnitario}/${it.unidade}\n`;
-                    });
-                    resBox.innerText = txt;
-                    carregarInsumos();
-                }
-            } catch (e) {
-                resBox.innerText = 'Falha ao enviar nota: ' + e;
-            } finally {
-                btn.disabled = false;
-                btn.innerText = '🔍 Extrair Preços de Insumos';
-            }
-        }
-
-        let ultimoProjetoExtraido = null;
-
-        // Diretrizes da Marcenaria (ZFit)
-        async function carregarDiretrizes() {
-            try {
-                const res = await fetch('/api/web/diretrizes');
-                const data = await res.json();
-                if (data.diretrizes) {
-                    document.getElementById('campoDiretrizesIa').value = data.diretrizes;
-                }
-            } catch (e) {
-                console.error('Erro ao carregar diretrizes:', e);
-            }
-        }
-
-        async function salvarDiretrizes() {
-            const texto = document.getElementById('campoDiretrizesIa').value.trim();
-            const resBox = document.getElementById('resultadoDiretrizes');
-            const btn = document.getElementById('btnSalvarDiretrizes');
-            if (!texto) return alert('O texto das diretrizes não pode estar vazio.');
-
-            btn.disabled = true;
-            btn.innerText = 'Salvando no banco...';
-            resBox.style.display = 'block';
-            resBox.innerText = 'Atualizando perfil mestre no Supabase...';
-
-            try {
-                const res = await fetch('/api/web/diretrizes', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ diretrizes: texto })
-                });
-                const data = await res.json();
-                if (data.ok) {
-                    resBox.innerText = '✅ Diretrizes da oficina salvas com sucesso! A IA já está usando estas regras nos cálculos.';
-                } else {
-                    resBox.innerText = 'Erro: ' + (data.erro || 'Falha ao salvar');
-                }
-            } catch (e) {
-                resBox.innerText = 'Erro ao salvar diretrizes: ' + e;
-            } finally {
-                btn.disabled = false;
-                btn.innerText = '💾 Salvar Diretrizes no Cérebro da IA';
-            }
-        }
-
-        function aplicarPresetDiretriz(tipo) {
-            const campo = document.getElementById('campoDiretrizesIa');
-            if (tipo === 'alto_padrao') {
-                campo.value = `PADRÕES CONSTRUTIVOS DE ALTO PADRÃO:
-- Caixaria em MDF 15mm ou 18mm Branco TX ou textura amadeirada.
-- Frentes de gaveta e portas em MDF 18mm com fita de borda de 1mm em todos os 4 lados.
-- Gavetas: corrediças telescópicas reforçadas ou ocultas slow motion; laterais de MDF 15mm.
-- Portas: dobradiças 35mm com amortecimento integrado (sistema slow motion).
-- Fundo: MDF 6mm com canal de encaixe ranhurado de 6mm.
-- Travamento estrutural com réguas duplas superiores de 100mm.
-- Ferragens ocultas e acabamento impecável sem parafusos aparentes.`;
-            } else if (tipo === 'economico') {
-                campo.value = `PADRÕES CONSTRUTIVOS LINHA BRANCA / ECONÔMICA:
-- Caixaria completa e frentes em MDF 15mm Branco TX.
-- Fita de borda 22mm x 0.45mm colada na borda frontal das caixas e 4 lados das portas.
-- Gavetas: corrediças telescópicas padrão 45cm.
-- Portas: dobradiças 35mm com calço fixo ou amortecedor simples.
-- Fundo: MDF 6mm branco pregado ou parafusado com canal.
-- Puxadores padrão perfil de alumínio 128mm ou tipo cava.`;
-            } else if (tipo === 'dormitorio') {
-                campo.value = `PADRÕES CONSTRUTIVOS PARA DORMITÓRIOS & CLOSETS:
-- Caixaria interna em MDF 15mm Branco TX ou Carvalho Linheiro.
-- Portas de correr com trilho de alumínio superior e inferior com sistema anti-descarrilamento.
-- Divisórias internas com espessura de 15mm a cada 80cm para evitar empenamento de prateleiras.
-- Gavetas internas com frentes rebaixadas e puxador cava usinado.
-- Cabideiros em tubo oblongo cromado com suporte lateral reforçado.
-- Fundo 6mm ranhurado para proteção contra umidade da parede.`;
-            }
-        }
-
-        // Leitura de Projeto de Engenharia / Arquitetura
-        async function enviarProjetoArquitetura() {
-            const fileInput = document.getElementById('arquivoProjeto');
-            if (!fileInput.files || fileInput.files.length === 0) return alert('Selecione uma planta ou projeto em PDF ou imagem.');
-            const btn = document.getElementById('btnAnalisarProjeto');
-            const statusEl = document.getElementById('resultadoProjetoStatus');
-            const avisosEl = document.getElementById('resultadoProjetoAvisos');
-            const areaModulos = document.getElementById('areaRevisaoModulos');
-
-            btn.disabled = true;
-            btn.innerText = 'Lendo Projeto com IA (Gemini 3.8)...';
-            statusEl.innerText = 'Extraindo medidas, cotas e módulos sob medida...';
-            avisosEl.style.display = 'none';
-            areaModulos.style.display = 'none';
-
-            try {
-                const form = new FormData();
-                form.append('arquivo', fileInput.files[0]);
-                const res = await fetch('/api/web/projeto-arquitetura', { method: 'POST', body: form });
-                const data = await res.json();
-
-                if (!data.ehProjetoValido || !data.modulos || data.modulos.length === 0) {
-                    statusEl.innerText = '⚠️ Atenção: ' + (data.mensagemAoMarceneiro || 'Não foi possível identificar móveis sob medida nesta prancha.');
-                    return;
-                }
-
-                ultimoProjetoExtraido = data;
-                statusEl.innerText = `✅ Sucesso! Projeto analisado: ${data.resumoGeral || 'Projeto de Marcenaria'}`;
-
-                if (data.avisosTecnicos && data.avisosTecnicos.length > 0) {
-                    avisosEl.style.display = 'block';
-                    avisosEl.innerText = '🔍 Alertas Técnicos da Obra:\n' + data.avisosTecnicos.map(a => '• ' + a).join('\n');
-                }
-
-                const tbody = document.querySelector('#tabelaModulosProjeto tbody');
-                tbody.innerHTML = '';
-                data.modulos.forEach(m => {
-                    const tr = document.createElement('tr');
-                    tr.innerHTML = `
-                        <td><b>${m.ambiente}</b></td>
-                        <td>${m.nome}</td>
-                        <td><b>${(m.larguraM * 100).toFixed(0)} x ${(m.alturaM * 100).toFixed(0)} x ${(m.profundidadeM * 100).toFixed(0)} cm</b></td>
-                        <td>${m.portas}</td>
-                        <td>${m.gavetas}</td>
-                        <td>${m.prateleiras}</td>
-                        <td style="font-size:11px; color:var(--text-muted);">${m.observacoesTecnicas || m.materialSugerido || '-'}</td>
-                    `;
-                    tbody.appendChild(tr);
-                });
-
-                areaModulos.style.display = 'block';
-            } catch (e) {
-                statusEl.innerText = 'Erro ao processar projeto: ' + e;
-            } finally {
-                btn.disabled = false;
-                btn.innerText = '🔍 Analisar Projeto & Extrair Medidas';
-            }
-        }
-
-        async function converterProjetoEmOrcamento() {
-            if (!ultimoProjetoExtraido) return alert('Analise um projeto primeiro.');
-            const btn = document.getElementById('btnConverterProjeto');
-            const resBox = document.getElementById('resultadoOrcamentoConvertido');
-            const cliente = document.getElementById('projetoClienteNome').value.trim() || 'Cliente do Projeto';
-
-            btn.disabled = true;
-            btn.innerText = '⚡ Calculando custos e gerando orçamento...';
-            resBox.style.display = 'block';
-            resBox.innerText = 'Processando geometria das chapas e margens...';
-
-            try {
-                const res = await fetch('/api/web/projeto-arquitetura/converter', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ cliente: cliente, projeto: ultimoProjetoExtraido })
-                });
-                const data = await res.json();
-                if (data.erro) {
-                    resBox.innerText = 'Erro: ' + data.erro;
-                } else {
-                    resBox.innerText = `🎉 Orçamento #${data.numero} Criado com Sucesso a partir da Planta!\n\n${data.resumo}`;
-                    const linksDiv = document.createElement('div');
-                    linksDiv.style.display = 'flex';
-                    linksDiv.style.gap = '8px';
-                    linksDiv.style.marginTop = '12px';
-                    linksDiv.style.flexWrap = 'wrap';
-                    linksDiv.innerHTML = `
-                        <a href="/api/web/pdf/${data.orcamentoId}" target="_blank" style="text-decoration:none; flex:1;"><button style="background:var(--success);">📄 Baixar PDF do Cliente</button></a>
-                        <a href="/api/web/orcamentos/${data.orcamentoId}/ordem-servico" target="_blank" style="text-decoration:none; flex:1;"><button style="background:#1E293B;">🔨 Baixar Ficha de Corte / OS</button></a>
-                        <button onclick="copiarPedidoMadeireira('${data.orcamentoId}')" style="background:var(--accent); flex:1;">📋 Copiar Lista Madeireira</button>
-                    `;
-                    resBox.appendChild(linksDiv);
-                    carregarDashboard();
-                }
-            } catch (e) {
-                resBox.innerText = 'Falha ao converter projeto: ' + e;
-            } finally {
-                btn.disabled = false;
-                btn.innerText = '⚡ Converter em Orçamento Completo';
+                alert('Falha ao salvar: ' + e);
             }
         }
 
@@ -955,7 +966,7 @@
             initTheme();
             carregarInsumos();
             carregarDashboard();
-            carregarDiretrizes();
+            carregarPadroesCrud();
         };
     </script>
 </body>

@@ -34,6 +34,12 @@ public interface IRepositorio
     Task<OrcamentoSalvo?> ObterOrcamentoAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct);
     Task AtualizarStatusOrcamentoAsync(Guid orcamentoId, string status, CancellationToken ct);
     Task<IReadOnlyList<OrcamentoSalvo>> ListarOrcamentosAsync(Guid oficinaId, int limite, CancellationToken ct);
+
+    Task<IReadOnlyList<PadraoOficina>> ListarPadroesAsync(Guid oficinaId, CancellationToken ct);
+    Task<Guid> CriarPadraoAsync(Guid oficinaId, string titulo, string categoria, string conteudo, bool ativo, CancellationToken ct);
+    Task AtualizarPadraoAsync(Guid padraoId, string titulo, string categoria, string conteudo, bool ativo, CancellationToken ct);
+    Task ExcluirPadraoAsync(Guid padraoId, CancellationToken ct);
+    Task AlternarAtivoPadraoAsync(Guid padraoId, bool ativo, CancellationToken ct);
 }
 
 public interface IGeradorPdf
