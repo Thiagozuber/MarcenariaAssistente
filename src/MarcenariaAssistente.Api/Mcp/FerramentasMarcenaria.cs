@@ -1,0 +1,87 @@
+using System.ComponentModel;
+using System.Text.Json;
+using MarcenariaAssistente.Application;
+using MarcenariaAssistente.Application.Abstracoes;
+using MarcenariaAssistente.Application.Modelos;
+using MarcenariaAssistente.Infrastructure.Configuracao;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.Server;
+
+namespace MarcenariaAssistente.Api.Mcp;
+
+/// <summary>
+/// Ferramentas MCP: permitem que um agente de IA (Antigravity, Claude, etc.) consulte e opere a marcenaria.
+/// Cada chave MCP está amarrada a uma oficina (Oficina:Id) - multi-tenant futuro = uma chave por oficina.
+/// </summary>
+[McpServerToolType]
+public sealed class FerramentasMarcenaria(IRepositorio repo, OrcamentoService orcamentos, IOptions<OficinaOptions> oficina)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = false };
+    private static readonly string[] Categorias = ["chapa", "fundo", "fita", "dobradica", "corredica", "puxador", "outros"];
+    private static readonly string[] Unidades = ["chapa", "metro", "un", "par", "kg", "litro", "rolo"];
+
+    private Guid OficinaId => oficina.Value.Id ?? throw new InvalidOperationException("Oficina:Id não configurado.");
+
+    [McpServerTool(Name = "listar_insumos", ReadOnly = true), Description("Lista os insumos (chapas, fitas, ferragens) com preço de custo atual.")]
+    public async Task<string> ListarInsumos(CancellationToken ct) =>
+        JsonSerializer.Serialize(await repo.ListarInsumosAsync(OficinaId, ct), Json);
+
+    [McpServerTool(Name = "atualizar_preco_insumo"), Description("Cria ou atualiza o preço de custo de um insumo (upsert pelo nome).")]
+    public async Task<string> AtualizarPrecoInsumo(
+        [Description("Nome padronizado, ex.: 'MDF Branco TX 15mm 2,75x1,85'")] string nome,
+        [Description("chapa | fundo | fita | dobradica | corredica | puxador | outros")] string categoria,
+        [Description("chapa | metro | un | par | kg | litro | rolo")] string unidade,
+        [Description("Preço de custo unitário em R$")] decimal preco,
+        [Description("Espessura em mm (só chapas)")] decimal? espessuraMm,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(nome) || nome.Length > 200) return "Nome inválido.";
+        if (!Categorias.Contains(categoria) || !Unidades.Contains(unidade)) return "Categoria ou unidade inválida.";
+        if (preco is < 0 or > 1_000_000) return "Preço inválido.";
+        var id = await repo.UpsertInsumoAsync(OficinaId, new ItemNotaFiscal
+        {
+            Nome = nome, Categoria = categoria, Unidade = unidade, PrecoUnitario = preco, EspessuraMm = espessuraMm, Quantidade = 1,
+        }, null, "mcp", ct);
+        return $"OK - insumo {id} = R$ {preco:0.00}/{unidade}";
+    }
+
+    [McpServerTool(Name = "obter_parametros", ReadOnly = true), Description("Parâmetros de precificação da oficina (diária, margem, taxas, aproveitamento...).")]
+    public async Task<string> ObterParametros(CancellationToken ct) =>
+        JsonSerializer.Serialize(await repo.ObterOficinaAsync(OficinaId, ct), Json);
+
+    [McpServerTool(Name = "atualizar_parametros"), Description("Atualiza parâmetros de precificação. Envie só os que mudam.")]
+    public async Task<string> AtualizarParametros(
+        [Description("Margem de lucro % (0-300)")] decimal? margem,
+        [Description("Valor da diária da oficina em R$")] decimal? diaria,
+        [Description("Imposto + maquininha % sobre o preço final (0-50)")] decimal? taxas,
+        [Description("Aproveitamento da chapa % (50-100)")] decimal? aproveitamento,
+        CancellationToken ct)
+    {
+        var campos = new Dictionary<string, object?>();
+        if (margem is not null) { if (margem is < 0 or > 300) return "Margem inválida."; campos["margem_lucro_percentual"] = margem; }
+        if (diaria is not null) { if (diaria is < 0 or > 100000) return "Diária inválida."; campos["valor_diaria_oficina"] = diaria; }
+        if (taxas is not null) { if (taxas is < 0 or > 50) return "Taxas inválidas."; campos["taxas_percentual"] = taxas; }
+        if (aproveitamento is not null) { if (aproveitamento is < 50 or > 100) return "Aproveitamento inválido."; campos["aproveitamento_chapa_pct"] = aproveitamento; }
+        if (campos.Count == 0) return "Nada para atualizar.";
+        await repo.AtualizarOficinaAsync(OficinaId, campos, ct);
+        return "OK - parâmetros atualizados.";
+    }
+
+    [McpServerTool(Name = "criar_orcamento"), Description("Interpreta um pedido em linguagem natural, calcula e salva um orçamento como rascunho. Retorna o breakdown de custos (interno).")]
+    public async Task<string> CriarOrcamento(
+        [Description("Pedido, ex.: 'Balcão de cozinha 2m x 85cm, 3 gavetas e 2 portas, MDF branco 15mm, 2 dias, cliente Sr. Carlos'")] string pedido,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(pedido) || pedido.Length > 4000) return "Pedido vazio ou longo demais.";
+        var (interpretado, orc) = await orcamentos.InterpretarECalcularAsync(OficinaId, null, pedido, null, null, ct);
+        if (orc is null) return interpretado.MensagemAoUsuario ?? "Não foi possível interpretar o pedido.";
+        return JsonSerializer.Serialize(new { orc.Id, orc.Numero, orc.ClienteNome, orc.Projeto, orc.Calculo }, Json);
+    }
+
+    [McpServerTool(Name = "listar_orcamentos", ReadOnly = true), Description("Últimos orçamentos (número, cliente, valor, status).")]
+    public async Task<string> ListarOrcamentos([Description("Quantidade (1-50)")] int limite, CancellationToken ct)
+    {
+        var lista = await repo.ListarOrcamentosAsync(OficinaId, Math.Clamp(limite, 1, 50), ct);
+        return JsonSerializer.Serialize(lista.Select(o => new { o.Id, o.Numero, o.ClienteNome, o.PrecoFinal, o.Status, o.CriadoEm }), Json);
+    }
+}

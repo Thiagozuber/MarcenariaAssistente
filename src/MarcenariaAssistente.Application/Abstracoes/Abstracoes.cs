@@ -1,0 +1,42 @@
+using MarcenariaAssistente.Application.Modelos;
+using MarcenariaAssistente.Domain.Precificacao;
+
+namespace MarcenariaAssistente.Application.Abstracoes;
+
+public interface IAssistenteIa
+{
+    Task<NotaFiscalExtraida> ExtrairNotaFiscalAsync(byte[] arquivo, string mimeType, CancellationToken ct);
+
+    Task<PedidoInterpretado> InterpretarPedidoAsync(string? texto, byte[]? audio, string? audioMimeType,
+        IReadOnlyList<Insumo> catalogo, CancellationToken ct);
+}
+
+public interface IRepositorio
+{
+    Task<Operador?> ObterOperadorAsync(string canal, string identificadorExterno, CancellationToken ct);
+    Task<Oficina> ObterOficinaAsync(Guid oficinaId, CancellationToken ct);
+    Task AtualizarOficinaAsync(Guid oficinaId, IReadOnlyDictionary<string, object?> campos, CancellationToken ct);
+
+    Task<IReadOnlyList<Insumo>> ListarInsumosAsync(Guid oficinaId, CancellationToken ct);
+    Task<Guid> UpsertInsumoAsync(Guid oficinaId, ItemNotaFiscal item, string? fornecedor, string origem, CancellationToken ct);
+
+    Task<Guid> SalvarNotaFiscalAsync(Guid oficinaId, Guid? operadorId, NotaFiscalExtraida nota, CancellationToken ct);
+    Task<NotaFiscalSalva?> ObterNotaFiscalAsync(Guid oficinaId, Guid notaId, CancellationToken ct);
+    Task AtualizarStatusNotaFiscalAsync(Guid notaId, string status, CancellationToken ct);
+
+    Task<OrcamentoSalvo> SalvarOrcamentoAsync(Guid oficinaId, Guid? operadorId, string pedidoOriginal,
+        PedidoInterpretado projeto, ResultadoOrcamento calculo, CancellationToken ct);
+    Task<OrcamentoSalvo?> ObterOrcamentoAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct);
+    Task AtualizarStatusOrcamentoAsync(Guid orcamentoId, string status, CancellationToken ct);
+    Task<IReadOnlyList<OrcamentoSalvo>> ListarOrcamentosAsync(Guid oficinaId, int limite, CancellationToken ct);
+}
+
+public interface IGeradorPdf
+{
+    byte[] GerarOrcamentoCliente(DocumentoCliente documento);
+}
+
+public interface IBaixadorLogo
+{
+    Task<byte[]?> BaixarAsync(string? url, CancellationToken ct);
+}

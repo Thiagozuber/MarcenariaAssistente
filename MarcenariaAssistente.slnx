@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MarcenariaAssistente.Api/MarcenariaAssistente.Api.csproj" />
+    <Project Path="src/MarcenariaAssistente.Application/MarcenariaAssistente.Application.csproj" />
+    <Project Path="src/MarcenariaAssistente.Domain/MarcenariaAssistente.Domain.csproj" />
+    <Project Path="src/MarcenariaAssistente.Infrastructure/MarcenariaAssistente.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MarcenariaAssistente.Tests/MarcenariaAssistente.Tests.csproj" />
+  </Folder>
+</Solution>

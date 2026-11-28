@@ -1,0 +1,18 @@
+## Ignore do Git para projetos .NET / C#
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.idea/
+.vscode/
+
+# Render / Docker
+.dockerignore
+
+# Segredos
+secrets.json
+appsettings.Production.json
+*.env
