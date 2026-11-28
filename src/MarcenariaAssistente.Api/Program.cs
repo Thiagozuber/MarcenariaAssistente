@@ -4,8 +4,10 @@ using System.Threading.RateLimiting;
 using MarcenariaAssistente.Api.Mcp;
 using MarcenariaAssistente.Application;
 using MarcenariaAssistente.Application.Abstracoes;
+using MarcenariaAssistente.Application.Modelos;
 using MarcenariaAssistente.Infrastructure;
 using MarcenariaAssistente.Infrastructure.Configuracao;
+using MarcenariaAssistente.Infrastructure.Ia;
 using MarcenariaAssistente.Infrastructure.Telegram;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
@@ -72,6 +74,85 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok", ts = DateTimeOffset.
 app.MapGet("/", () => Results.Content(File.ReadAllText(Path.Combine(app.Environment.WebRootPath ?? "wwwroot", "index.html")), "text/html"));
 
 // Endpoints da Interface Web
+app.MapGet("/api/web/insumos", async (IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var insumos = await repo.ListarInsumosAsync(oficinaId, ct);
+    return Results.Ok(insumos);
+});
+
+app.MapPost("/api/web/insumos", async (HttpContext ctx, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var nome = json?["nome"]?.GetValue<string>();
+    var categoria = json?["categoria"]?.GetValue<string>() ?? "outros";
+    var unidade = json?["unidade"]?.GetValue<string>() ?? "un";
+    var preco = json?["precoCusto"]?.GetValue<decimal>() ?? json?["preco_custo"]?.GetValue<decimal>() ?? 0;
+    var espessura = json?["espessuraMm"]?.GetValue<decimal?>();
+
+    if (string.IsNullOrWhiteSpace(nome) || preco <= 0)
+        return Results.BadRequest(new { erro = "Nome e preço de custo maior que zero são obrigatórios." });
+
+    var item = new ItemNotaFiscal
+    {
+        Nome = nome.Trim(),
+        Categoria = categoria,
+        Unidade = unidade,
+        PrecoUnitario = preco,
+        EspessuraMm = espessura,
+        Quantidade = 1
+    };
+
+    var id = await repo.UpsertInsumoAsync(oficinaId, item, "Cadastro Manual", "web_manual", ct);
+    return Results.Ok(new { id, status = "salvo" });
+});
+
+app.MapPost("/api/web/insumos/audio", async (HttpRequest req, ITranscritorAudio groq, IAssistenteIa ia, IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
+{
+    if (!req.HasFormContentType || req.Form.Files.Count == 0) return Results.BadRequest(new { erro = "Envie um arquivo de áudio." });
+    var file = req.Form.Files[0];
+    using var ms = new MemoryStream();
+    await file.CopyToAsync(ms, ct);
+    var bytes = ms.ToArray();
+    var mime = file.ContentType;
+
+    var transcricao = await groq.TranscreverAsync(bytes, mime, ct);
+    if (string.IsNullOrWhiteSpace(transcricao))
+        return Results.BadRequest(new { erro = "Não foi possível transcrever o áudio." });
+
+    // Extrai insumos a partir do texto falado
+    var oficinaId = ofc.Value.Id ?? Guid.Empty;
+    var extraida = await ia.ExtrairNotaFiscalAsync(Encoding.UTF8.GetBytes(transcricao), "text/plain", ct);
+    if (!extraida.EhNotaFiscal || extraida.Itens.Count == 0)
+    {
+        // Se a IA não montou lista formal, tenta tratar como cadastro direto
+        return Results.Ok(new { transcricao, itens = new List<object>(), aviso = "Áudio transcrito: '" + transcricao + "'. Nenhum preço/item estruturado detectado com precisão." });
+    }
+
+    foreach (var item in extraida.Itens)
+    {
+        await repo.UpsertInsumoAsync(oficinaId, item, extraida.Fornecedor ?? "Áudio", "web_audio", ct);
+    }
+    return Results.Ok(new { transcricao, itens = extraida.Itens });
+});
+
+app.MapPost("/api/web/audio-transcrever", async (HttpRequest req, ITranscritorAudio groq, CancellationToken ct) =>
+{
+    if (!req.HasFormContentType || req.Form.Files.Count == 0) return Results.BadRequest(new { erro = "Envie um arquivo de áudio." });
+    var file = req.Form.Files[0];
+    using var ms = new MemoryStream();
+    await file.CopyToAsync(ms, ct);
+    var bytes = ms.ToArray();
+    var mime = file.ContentType;
+
+    var texto = await groq.TranscreverAsync(bytes, mime, ct);
+    if (string.IsNullOrWhiteSpace(texto))
+        return Results.BadRequest(new { erro = "Falha na transcrição rápida com Groq." });
+
+    return Results.Ok(new { texto });
+});
+
 app.MapGet("/api/web/orcamentos", async (IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
 {
     var oficinaId = ofc.Value.Id ?? Guid.Empty;
@@ -84,7 +165,8 @@ app.MapGet("/api/web/dashboard", async (IRepositorio repo, IOptions<OficinaOptio
     var oficinaId = ofc.Value.Id ?? Guid.Empty;
     var orcs = await repo.ListarOrcamentosAsync(oficinaId, 100, ct);
     var insumos = await repo.ListarInsumosAsync(oficinaId, ct);
-    var oficina = await repo.ObterOficinaAsync(oficinaId, ct);
+    Oficina? oficina = null;
+    try { oficina = await repo.ObterOficinaAsync(oficinaId, ct); } catch {}
 
     var totalFaturado = orcs.Where(o => o.Status != "cancelado").Sum(o => o.PrecoFinal);
     var totalCustos = orcs.Where(o => o.Status != "cancelado").Sum(o => o.Calculo?.CustoTotal ?? 0);
@@ -98,19 +180,19 @@ app.MapGet("/api/web/dashboard", async (IRepositorio repo, IOptions<OficinaOptio
         lucroEstimado = lucroEstimado,
         parametros = new
         {
-            oficina.Nome,
-            oficina.ValorDiariaOficina,
-            oficina.MargemLucroPercentual,
-            oficina.TaxasPercentual
+            nome = oficina?.Nome ?? "Marcenaria",
+            valorDiariaOficina = oficina?.ValorDiariaOficina ?? 400,
+            margemLucroPercentual = oficina?.MargemLucroPercentual ?? 30,
+            taxasPercentual = oficina?.TaxasPercentual ?? 5
         },
         ultimosOrcamentos = orcs.Take(5).Select(o => new
         {
-            o.Id,
-            o.Numero,
-            o.ClienteNome,
-            o.PrecoFinal,
-            o.Status,
-            o.CriadoEm
+            id = o.Id,
+            numero = o.Numero,
+            clienteNome = o.ClienteNome,
+            precoFinal = o.PrecoFinal,
+            status = o.Status,
+            criadoEm = o.CriadoEm
         })
     });
 });

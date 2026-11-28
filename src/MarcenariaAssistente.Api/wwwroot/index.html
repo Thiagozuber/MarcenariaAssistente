@@ -3,92 +3,144 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MarcenariaAssistente - Dashboard & Painel</title>
+    <title>MarcenariaAssistente - Painel Inteligente</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --primary: #5D4037;
-            --primary-light: #8D6E63;
-            --bg: #F8F9FA;
+            /* Tema Azul ZFit */
+            --primary: #1976D2;
+            --primary-hover: #1565C0;
+            --primary-light: #BBDEFB;
+            --accent: #0288D1;
+            
+            --bg: #F4F6F9;
             --surface: #FFFFFF;
-            --text: #212529;
-            --muted: #6C757D;
-            --border: #E9ECEF;
-            --success: #2E7D32;
-            --warning: #EF6C00;
+            --surface-card: #FFFFFF;
+            --text: #1E293B;
+            --text-muted: #64748B;
+            --border: #E2E8F0;
+            --table-hover: #F8FAFC;
+            --box-bg: #F1F5F9;
+            
+            --success: #10B981;
+            --warning: #F59E0B;
+            --danger: #EF4444;
         }
+
+        body.dark-mode {
+            --primary: #2196F3;
+            --primary-hover: #1E88E5;
+            --primary-light: #1565C0;
+            --accent: #00B0FF;
+
+            --bg: #0F172A;
+            --surface: #1E293B;
+            --surface-card: #1E293B;
+            --text: #F8FAFC;
+            --text-muted: #94A3B8;
+            --border: #334155;
+            --table-hover: #243248;
+            --box-bg: #141E33;
+        }
+
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); line-height: 1.5; }
-        .container { max-width: 1000px; margin: 0 auto; padding: 20px; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); line-height: 1.5; transition: background-color 0.2s, color 0.2s; }
+        .container { max-width: 1080px; margin: 0 auto; padding: 24px; }
         
+        /* Header */
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+        .logo-area { display: flex; align-items: center; gap: 12px; }
+        .logo { font-size: 22px; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 8px; }
+        .header-actions { display: flex; align-items: center; gap: 12px; }
+        
+        .theme-toggle { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 6px; }
+        .theme-toggle:hover { background: var(--table-hover); }
+
         /* Navigation Tabs */
-        .nav-tabs { display: flex; gap: 8px; border-bottom: 2px solid var(--border); margin-bottom: 24px; padding-bottom: 8px; }
-        .tab-btn { background: none; border: none; padding: 10px 18px; font-weight: 600; color: var(--muted); cursor: pointer; border-radius: 8px; font-size: 14px; transition: all 0.2s; }
+        .nav-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 24px; padding-bottom: 8px; overflow-x: auto; }
+        .tab-btn { background: none; border: none; padding: 10px 18px; font-weight: 600; color: var(--text-muted); cursor: pointer; border-radius: 8px; font-size: 14px; transition: all 0.2s; white-space: nowrap; }
         .tab-btn.active { background: var(--primary); color: white; }
         .tab-content { display: none; }
         .tab-content.active { display: block; }
 
-        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-        .logo { font-size: 22px; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 8px; }
-        
         /* Dashboard Stats */
-        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
-        .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.02); }
-        .stat-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
-        .stat-value { font-size: 22px; font-weight: 700; color: var(--primary); }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .stat-card { background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .stat-label { font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px; }
+        .stat-value { font-size: 24px; font-weight: 700; color: var(--primary); }
 
         .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
         @media(max-width: 768px) { .grid { grid-template-columns: 1fr; } }
-        .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.03); margin-bottom: 20px; }
-        .card-title { font-size: 16px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; color: var(--primary); }
+        .card { background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        .card-title { font-size: 16px; font-weight: 600; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; color: var(--primary); }
         
-        textarea, input[type="text"], input[type="file"], select { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 14px; margin-bottom: 12px; outline: none; }
-        textarea:focus, input:focus, select:focus { border-color: var(--primary-light); }
+        textarea, input[type="text"], input[type="number"], input[type="file"], select { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 14px; margin-bottom: 12px; outline: none; background: var(--surface); color: var(--text); }
+        textarea:focus, input:focus, select:focus { border-color: var(--primary); }
         button { background: var(--primary); color: white; border: none; border-radius: 8px; padding: 12px 20px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.2s; width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; }
-        button:hover { background: #4E342E; }
-        button:disabled { background: var(--muted); cursor: not-allowed; }
-        .result-box { margin-top: 16px; padding: 16px; background: #F1F3F5; border-radius: 8px; font-size: 13px; max-height: 250px; overflow-y: auto; white-space: pre-wrap; display: none; }
+        button:hover { background: var(--primary-hover); }
+        button:disabled { opacity: 0.6; cursor: not-allowed; }
+        
+        .result-box { margin-top: 16px; padding: 16px; background: var(--box-bg); border-radius: 8px; font-size: 13px; max-height: 280px; overflow-y: auto; white-space: pre-wrap; display: none; border: 1px solid var(--border); }
         table { width: 100%; border-collapse: collapse; font-size: 13px; }
-        th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
-        th { color: var(--muted); font-weight: 600; }
-        .badge { background: #E8F5E9; color: var(--success); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
-        .badge-warning { background: #FFF3E0; color: var(--warning); }
+        th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); }
+        th { color: var(--text-muted); font-weight: 600; }
+        tr:hover { background: var(--table-hover); }
+        
+        .badge { background: rgba(16, 185, 129, 0.15); color: var(--success); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
+        .badge-primary { background: rgba(25, 118, 210, 0.15); color: var(--primary); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; }
+
+        /* Audio Recorder button */
+        .audio-bar { display: flex; gap: 8px; margin-bottom: 12px; }
+        .btn-audio { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; width: auto; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+        .btn-audio.recording { background: var(--danger); color: white; border-color: var(--danger); animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
     </style>
 </head>
 <body>
     <div class="container">
         <header>
-            <div class="logo">🪚 MarcenariaAssistente</div>
-            <div><span class="badge">● Online (Render)</span></div>
+            <div class="logo-area">
+                <div class="logo">📐 MarcenariaAssistente</div>
+                <span class="badge">● Online (Render)</span>
+            </div>
+            <div class="header-actions">
+                <button class="theme-toggle" onclick="toggleTheme()" id="btnTheme">🌙 Modo Escuro</button>
+            </div>
         </header>
 
-        <!-- Navigation Tabs -->
+        <!-- Abas -->
         <div class="nav-tabs">
-            <button class="tab-btn active" onclick="switchTab('orcamentos')">📝 Orçamentos & Visão</button>
+            <button class="tab-btn active" onclick="switchTab('orcamentos')">📝 Orçamentos (Groq Turbo)</button>
             <button class="tab-btn" onclick="switchTab('dashboard')">📊 Dashboard & Análise</button>
-            <button class="tab-btn" onclick="switchTab('canais')">📱 Conectar Telegram & WhatsApp</button>
             <button class="tab-btn" onclick="switchTab('insumos')">📋 Catálogo de Insumos</button>
+            <button class="tab-btn" onclick="switchTab('canais')">📱 Telegram & WhatsApp</button>
         </div>
 
         <!-- ABA 1: ORÇAMENTOS -->
         <div id="tab-orcamentos" class="tab-content active">
             <div class="grid">
-                <!-- Card 1: Criar Orçamento -->
+                <!-- Criar Orçamento -->
                 <div class="card">
-                    <div class="card-title"><span>📝 Novo Orçamento (Groq Turbo)</span></div>
-                    <p style="font-size: 13px; color: var(--muted); margin-bottom: 12px;">Descreva o móvel em linguagem natural (processamento em &lt; 1s):</p>
+                    <div class="card-title"><span>📝 Novo Orçamento com IA</span></div>
+                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Descreva o móvel por texto ou grave um áudio (Groq Whisper):</p>
+                    
+                    <div class="audio-bar">
+                        <button type="button" class="btn-audio" id="btnGravarAudio" onclick="toggleGravacaoAudio('pedidoTexto')">🎙️ Gravar Áudio</button>
+                        <span id="statusAudio" style="font-size:12px; color:var(--text-muted); display:flex; align-items:center;"></span>
+                    </div>
+
                     <textarea id="pedidoTexto" rows="5" placeholder="Ex: Balcão de cozinha 2m x 85cm com 55cm de profundidade, 2 portas e 3 gavetas, MDF branco 15mm, 2 dias de diária, cliente Sr. Carlos"></textarea>
-                    <button id="btnOrcamento" onclick="gerarOrcamento()">🚀 Calcular Orçamento</button>
+                    <button id="btnOrcamento" onclick="gerarOrcamento()">⚡ Calcular Orçamento (Groq Turbo)</button>
                     <div id="resultadoOrcamento" class="result-box"></div>
                     <div id="pdfDownload" style="display:none; margin-top:12px;">
                         <a id="btnPdf" href="#" target="_blank" style="text-decoration:none;"><button style="background:var(--success);">📄 Baixar PDF do Cliente</button></a>
                     </div>
                 </div>
 
-                <!-- Card 2: Leitura de Nota Fiscal -->
+                <!-- Visão / Upload de Nota no Orçamento -->
                 <div class="card">
                     <div class="card-title"><span>🧾 Leitura de Nota Fiscal (Gemini 3.8)</span></div>
-                    <p style="font-size: 13px; color: var(--muted); margin-bottom: 12px;">Envie foto ou PDF da nota fiscal da madeireira:</p>
+                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Tire foto ou anexe o PDF da nota fiscal da madeireira:</p>
                     <input type="file" id="arquivoNota" accept="image/*,application/pdf">
                     <button id="btnNota" onclick="enviarNota()">🔍 Extrair Preços de Insumos</button>
                     <div id="resultadoNota" class="result-box"></div>
@@ -108,69 +160,105 @@
                     <div class="stat-value" id="dashFaturamento">R$ 0,00</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-label">Lucro Líquido Previsto</div>
+                    <div class="stat-label">Lucro Líquido Real (30%)</div>
                     <div class="stat-value" style="color:var(--success);" id="dashLucro">R$ 0,00</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-label">Insumos no Catálogo</div>
+                    <div class="stat-label">Insumos Cadastrados</div>
                     <div class="stat-value" id="dashTotalInsumos">0</div>
                 </div>
             </div>
 
             <div class="card">
-                <div class="card-title"><span>🗂️ Últimos Orçamentos Salvos</span></div>
+                <div class="card-title"><span>🗂️ Últimos Orçamentos Emitidos</span></div>
                 <table id="tabelaUltimosOrcamentos">
                     <thead>
                         <tr><th>#</th><th>Cliente</th><th>Data</th><th>Valor Final</th><th>Status</th><th>Ação</th></tr>
                     </thead>
                     <tbody>
-                        <tr><td colspan="6" style="text-align:center; color:var(--muted);">Carregando...</td></tr>
+                        <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Carregando...</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
 
-        <!-- ABA 3: CONECTAR CANAIS -->
-        <div id="tab-canais" class="tab-content">
+        <!-- ABA 3: CATÁLOGO DE INSUMOS MULTIMÍDIA -->
+        <div id="tab-insumos" class="tab-content">
             <div class="grid">
+                <!-- Cadastro Rápido Multimídia -->
                 <div class="card">
-                    <div class="card-title"><span>🤖 Telegram Bot</span></div>
-                    <p style="font-size:13px; color:var(--muted); margin-bottom:12px;">Seu bot está online e configurado com Webhook no Render.</p>
-                    <div style="background:#F1F3F5; padding:12px; border-radius:8px; margin-bottom:12px; font-size:13px;">
-                        <b>Link do Bot:</b> <a href="https://t.me/MarcenariaAssistentbot" target="_blank" style="color:var(--primary); font-weight:600;">@MarcenariaAssistentbot</a><br>
-                        <b>Status:</b> <span class="badge">Ativo com Webhook</span>
+                    <div class="card-title"><span>➕ Cadastrar / Atualizar Insumo</span></div>
+                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Cadastre por formulário ou por áudio falando o preço:</p>
+                    
+                    <div class="audio-bar">
+                        <button type="button" class="btn-audio" id="btnGravarAudioInsumo" onclick="gravarAudioParaInsumo()">🎙️ Falar Preço (Áudio Groq)</button>
+                        <span id="statusAudioInsumo" style="font-size:12px; color:var(--text-muted); display:flex; align-items:center;"></span>
                     </div>
-                    <p style="font-size:12px; color:var(--muted);">Para liberar novos ajudantes ou marceneiros, peça para enviarem <code>/start</code> e cadastre o identificador deles.</p>
+
+                    <input type="text" id="insumoNome" placeholder="Nome do Insumo (Ex: MDF Amadeirado Louro Freijó 18mm)">
+                    <div style="display:flex; gap:8px;">
+                        <select id="insumoCategoria">
+                            <option value="chapa">Chapa (MDF/MDP)</option>
+                            <option value="fundo">Fundo (MDF 3 a 6mm)</option>
+                            <option value="fita">Fita de borda</option>
+                            <option value="dobradica">Dobradiça</option>
+                            <option value="corredica">Corrediça</option>
+                            <option value="puxador">Puxador</option>
+                            <option value="outros">Outros</option>
+                        </select>
+                        <select id="insumoUnidade">
+                            <option value="chapa">Chapa</option>
+                            <option value="metro">Metro linear</option>
+                            <option value="un">Unidade</option>
+                            <option value="par">Par</option>
+                        </select>
+                    </div>
+                    <input type="number" id="insumoPreco" step="0.01" placeholder="Preço de custo em R$ (Ex: 320.00)">
+                    <button onclick="cadastrarInsumoManual()">💾 Salvar Insumo no Banco</button>
+                    <div id="resultadoInsumoManual" class="result-box"></div>
                 </div>
 
+                <!-- Tabela de Insumos -->
                 <div class="card">
-                    <div class="card-title"><span>💬 Conectar WhatsApp</span></div>
-                    <p style="font-size:13px; color:var(--muted); margin-bottom:12px;">Webhook universal pronto para receber eventos da <b>Evolution API</b> ou Baileys:</p>
-                    <div style="background:#F1F3F5; padding:12px; border-radius:8px; margin-bottom:12px; font-size:13px;">
-                        <b>URL do Webhook:</b><br>
-                        <code style="word-break:break-all;">https://marcenariaassistente.onrender.com/webhook/whatsapp</code>
+                    <div class="card-title">
+                        <span>📋 Preços de Custo Atuais</span>
+                        <button onclick="carregarInsumos()" style="width:auto; padding:6px 14px; font-size:12px; background:var(--primary);">Atualizar</button>
                     </div>
-                    <p style="font-size:12px; color:var(--muted);">Basta apontar a Evolution API para esta URL. As mensagens de áudio, notas e textos serão processadas automaticamente com o mesmo cérebro!</p>
+                    <div style="overflow-x:auto; max-height: 400px;">
+                        <table id="tabelaInsumos">
+                            <thead>
+                                <tr><th>Insumo</th><th>Categoria</th><th>Unidade</th><th>Preço de Custo</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Carregando...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <!-- ABA 4: INSUMOS -->
-        <div id="tab-insumos" class="tab-content">
-            <div class="card">
-                <div class="card-title">
-                    <span>📋 Insumos e Preços de Custo no Banco</span>
-                    <button onclick="carregarInsumos()" style="width:auto; padding:6px 14px; font-size:12px; background:var(--muted);">Atualizar</button>
+        <!-- ABA 4: CANAIS -->
+        <div id="tab-canais" class="tab-content">
+            <div class="grid">
+                <div class="card">
+                    <div class="card-title"><span>🤖 Telegram Bot</span></div>
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">Seu bot está online com Webhook ativo e escuta comandos em tempo real.</p>
+                    <div style="background:var(--box-bg); padding:12px; border-radius:8px; margin-bottom:12px; font-size:13px; border:1px solid var(--border);">
+                        <b>Bot no Telegram:</b> <a href="https://t.me/MarcenariaAssistentbot" target="_blank" style="color:var(--primary); font-weight:600;">@MarcenariaAssistentbot</a><br>
+                        <b>Status:</b> <span class="badge">Operacional</span>
+                    </div>
+                    <p style="font-size:12px; color:var(--text-muted);">Envie áudios com pedidos ou fotos de notas fiscais pelo chat a qualquer momento.</p>
                 </div>
-                <div style="overflow-x:auto;">
-                    <table id="tabelaInsumos">
-                        <thead>
-                            <tr><th>Insumo</th><th>Categoria</th><th>Unidade</th><th>Preço de Custo</th></tr>
-                        </thead>
-                        <tbody>
-                            <tr><td colspan="4" style="text-align:center; color:var(--muted);">Carregando...</td></tr>
-                        </tbody>
-                    </table>
+
+                <div class="card">
+                    <div class="card-title"><span>💬 Conectar WhatsApp (Evolution API)</span></div>
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">Endpoint unificado para webhook de mensageria:</p>
+                    <div style="background:var(--box-bg); padding:12px; border-radius:8px; margin-bottom:12px; font-size:13px; border:1px solid var(--border);">
+                        <b>URL do Webhook:</b><br>
+                        <code style="word-break:break-all; color:var(--primary);">https://marcenariaassistente.onrender.com/webhook/whatsapp</code>
+                    </div>
+                    <p style="font-size:12px; color:var(--text-muted);">Conecte seu WhatsApp via Evolution API para receber áudios e pedidos direto no WhatsApp do marceneiro!</p>
                 </div>
             </div>
         </div>
@@ -178,6 +266,21 @@
     </div>
 
     <script>
+        // Tema Claro / Escuro
+        function initTheme() {
+            const saved = localStorage.getItem('theme');
+            if(saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.body.classList.add('dark-mode');
+                document.getElementById('btnTheme').innerText = '☀️ Modo Claro';
+            }
+        }
+        function toggleTheme() {
+            const isDark = document.body.classList.toggle('dark-mode');
+            localStorage.setItem('theme', isDark ? 'dark' : 'light');
+            document.getElementById('btnTheme').innerText = isDark ? '☀️ Modo Claro' : '🌙 Modo Escuro';
+        }
+
+        // Navegação de Abas
         function switchTab(tab) {
             document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
             document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
@@ -187,14 +290,15 @@
             if(tab === 'insumos') carregarInsumos();
         }
 
+        // Carregar Dashboard
         async function carregarDashboard() {
             try {
                 const res = await fetch('/api/web/dashboard');
                 const d = await res.json();
-                document.getElementById('dashTotalOrcamentos').innerText = d.totalOrcamentos;
-                document.getElementById('dashTotalInsumos').innerText = d.totalInsumos;
-                document.getElementById('dashFaturamento').innerText = 'R$ ' + Number(d.faturamentoEstimado).toLocaleString('pt-BR', {minimumFractionDigits: 2});
-                document.getElementById('dashLucro').innerText = 'R$ ' + Number(d.lucroEstimado).toLocaleString('pt-BR', {minimumFractionDigits: 2});
+                document.getElementById('dashTotalOrcamentos').innerText = d.totalOrcamentos || 0;
+                document.getElementById('dashTotalInsumos').innerText = d.totalInsumos || 0;
+                document.getElementById('dashFaturamento').innerText = 'R$ ' + Number(d.faturamentoEstimado || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2});
+                document.getElementById('dashLucro').innerText = 'R$ ' + Number(d.lucroEstimado || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2});
 
                 const tbody = document.querySelector('#tabelaUltimosOrcamentos tbody');
                 tbody.innerHTML = '';
@@ -220,6 +324,7 @@
             }
         }
 
+        // Carregar Insumos
         async function carregarInsumos() {
             try {
                 const res = await fetch('/api/web/insumos');
@@ -233,24 +338,156 @@
                 dados.forEach(i => {
                     const preco = i.precoCusto ?? i.preco_custo ?? 0;
                     const tr = document.createElement('tr');
-                    tr.innerHTML = `<td><b>${i.nome}</b></td><td>${i.categoria}</td><td>${i.unidade}</td><td>R$ ${Number(preco).toFixed(2)}</td>`;
+                    tr.innerHTML = `<td><b>${i.nome}</b></td><td><span class="badge-primary">${i.categoria}</span></td><td>${i.unidade}</td><td><b>R$ ${Number(preco).toFixed(2)}</b></td>`;
                     tbody.appendChild(tr);
                 });
             } catch (e) {
-                console.error(e);
+                console.error('Erro insumos:', e);
             }
         }
 
+        // Cadastro Manual de Insumo
+        async function cadastrarInsumoManual() {
+            const nome = document.getElementById('insumoNome').value.trim();
+            const categoria = document.getElementById('insumoCategoria').value;
+            const unidade = document.getElementById('insumoUnidade').value;
+            const preco = parseFloat(document.getElementById('insumoPreco').value);
+            const resBox = document.getElementById('resultadoInsumoManual');
+
+            if(!nome || isNaN(preco) || preco <= 0) return alert('Preencha o nome e um preço válido.');
+            resBox.style.display = 'block';
+            resBox.innerText = 'Salvando no banco Supabase...';
+
+            try {
+                const res = await fetch('/api/web/insumos', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ nome, categoria, unidade, precoCusto: preco })
+                });
+                const d = await res.json();
+                if(d.erro) {
+                    resBox.innerText = 'Erro: ' + d.erro;
+                } else {
+                    resBox.innerText = '✅ Insumo salvo com sucesso!';
+                    document.getElementById('insumoNome').value = '';
+                    document.getElementById('insumoPreco').value = '';
+                    carregarInsumos();
+                }
+            } catch (e) {
+                resBox.innerText = 'Falha ao salvar: ' + e;
+            }
+        }
+
+        // Gravação de Áudio via Web MediaRecorder
+        let mediaRecorder;
+        let audioChunks = [];
+        let gravando = false;
+
+        async function toggleGravacaoAudio(targetInputId) {
+            const btn = document.getElementById('btnGravarAudio');
+            const status = document.getElementById('statusAudio');
+
+            if(!gravando) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+                    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                    mediaRecorder.onstop = async () => {
+                        const audioBlob = new Blob(audioChunks, { type: 'audio/ogg' });
+                        status.innerText = 'Transcrevendo via Groq...';
+                        const form = new FormData();
+                        form.append('audio', audioBlob, 'gravacao.ogg');
+                        try {
+                            const res = await fetch('/api/web/audio-transcrever', { method: 'POST', body: form });
+                            const data = await res.json();
+                            if(data.texto) {
+                                document.getElementById(targetInputId).value = data.texto;
+                                status.innerText = '✅ Transcrito!';
+                            } else {
+                                status.innerText = 'Falha: ' + (data.erro || 'sem texto');
+                            }
+                        } catch (err) {
+                            status.innerText = 'Erro ao transcrever.';
+                        }
+                    };
+                    mediaRecorder.start();
+                    gravando = true;
+                    btn.classList.add('recording');
+                    btn.innerText = '⏹️ Parar Gravação';
+                    status.innerText = 'Gravando...';
+                } catch (e) {
+                    alert('Permissão de microfone necessária: ' + e);
+                }
+            } else {
+                mediaRecorder.stop();
+                gravando = false;
+                btn.classList.remove('recording');
+                btn.innerText = '🎙️ Gravar Áudio';
+            }
+        }
+
+        // Gravar áudio direto para insumo
+        async function gravarAudioParaInsumo() {
+            const btn = document.getElementById('btnGravarAudioInsumo');
+            const status = document.getElementById('statusAudioInsumo');
+            const resBox = document.getElementById('resultadoInsumoManual');
+
+            if(!gravando) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+                    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                    mediaRecorder.onstop = async () => {
+                        const audioBlob = new Blob(audioChunks, { type: 'audio/ogg' });
+                        status.innerText = 'Processando com Groq...';
+                        resBox.style.display = 'block';
+                        resBox.innerText = 'Transcrevendo e cadastrando insumo...';
+                        const form = new FormData();
+                        form.append('audio', audioBlob, 'insumo.ogg');
+                        try {
+                            const res = await fetch('/api/web/insumos/audio', { method: 'POST', body: form });
+                            const data = await res.json();
+                            if(data.itens && data.itens.length > 0) {
+                                resBox.innerText = `✅ Insumos adicionados via áudio:\n` + data.itens.map(i => `• ${i.nome}: R$ ${i.precoUnitario}`).join('\n');
+                                carregarInsumos();
+                            } else {
+                                resBox.innerText = data.aviso || 'Áudio transcrito: ' + data.transcricao;
+                            }
+                            status.innerText = '';
+                        } catch (err) {
+                            resBox.innerText = 'Erro ao processar áudio: ' + err;
+                            status.innerText = '';
+                        }
+                    };
+                    mediaRecorder.start();
+                    gravando = true;
+                    btn.classList.add('recording');
+                    btn.innerText = '⏹️ Parar Gravação';
+                    status.innerText = 'Gravando...';
+                } catch (e) {
+                    alert('Permissão de microfone necessária: ' + e);
+                }
+            } else {
+                mediaRecorder.stop();
+                gravando = false;
+                btn.classList.remove('recording');
+                btn.innerText = '🎙️ Falar Preço (Áudio Groq)';
+            }
+        }
+
+        // Gerar Orçamento
         async function gerarOrcamento() {
             const texto = document.getElementById('pedidoTexto').value.trim();
-            if(!texto) return alert('Digite a descrição do móvel.');
+            if(!texto) return alert('Digite ou grave a descrição do móvel.');
             const btn = document.getElementById('btnOrcamento');
             const resBox = document.getElementById('resultadoOrcamento');
             const pdfBox = document.getElementById('pdfDownload');
             btn.disabled = true;
-            btn.innerText = 'Calculando com Groq/Gemini...';
+            btn.innerText = '⚡ Calculando com Groq Turbo...';
             resBox.style.display = 'block';
-            resBox.innerText = 'Processando e calculando materiais...';
+            resBox.innerText = 'Processando em menos de 1 segundo...';
             pdfBox.style.display = 'none';
 
             try {
@@ -273,19 +510,20 @@
                 resBox.innerText = 'Falha ao processar orçamento: ' + e;
             } finally {
                 btn.disabled = false;
-                btn.innerText = '🚀 Calcular Orçamento';
+                btn.innerText = '⚡ Calcular Orçamento (Groq Turbo)';
             }
         }
 
+        // Upload de Nota Fiscal
         async function enviarNota() {
             const fileInput = document.getElementById('arquivoNota');
             if(!fileInput.files || fileInput.files.length === 0) return alert('Selecione uma foto ou PDF de nota fiscal.');
             const btn = document.getElementById('btnNota');
             const resBox = document.getElementById('resultadoNota');
             btn.disabled = true;
-            btn.innerText = 'Extraindo itens com IA...';
+            btn.innerText = 'Extraindo com Visão Computacional...';
             resBox.style.display = 'block';
-            resBox.innerText = 'Fazendo upload e leitura de visão computacional...';
+            resBox.innerText = 'Enviando imagem/PDF para Gemini 3.8 Flash...';
 
             try {
                 const form = new FormData();
@@ -295,7 +533,7 @@
                 if(data.erro) {
                     resBox.innerText = 'Erro: ' + data.erro;
                 } else {
-                    let txt = `✅ Fornecedor: ${data.fornecedor || 'Não identificado'}\nItens extraídos e salvos:\n`;
+                    let txt = `✅ Fornecedor: ${data.fornecedor || 'Não identificado'}\nItens extraídos e salvos no banco:\n`;
                     data.itens.forEach(it => {
                         txt += `• ${it.nome} (${it.categoria}): R$ ${it.precoUnitario}/${it.unidade}\n`;
                     });
@@ -311,6 +549,7 @@
         }
 
         window.onload = () => {
+            initTheme();
             carregarInsumos();
         };
     </script>
