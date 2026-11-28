@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
 using MarcenariaAssistente.Api.Mcp;
+using MarcenariaAssistente.Application;
+using MarcenariaAssistente.Application.Abstracoes;
 using MarcenariaAssistente.Infrastructure;
 using MarcenariaAssistente.Infrastructure.Configuracao;
 using MarcenariaAssistente.Infrastructure.Telegram;
