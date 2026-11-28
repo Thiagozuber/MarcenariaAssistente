@@ -15,7 +15,11 @@ namespace MarcenariaAssistente.Infrastructure.Ia;
 /// Gemini via REST (sem SDK). Um único modelo multimodal faz visão (nota fiscal), áudio (transcrição)
 /// e interpretação, sempre com saída JSON forçada por schema. A IA NÃO calcula preço: só estrutura dados.
 /// </summary>
-public sealed class GeminiAssistente(HttpClient http, IOptions<GeminiOptions> opcoes, ILogger<GeminiAssistente> log) : IAssistenteIa
+public sealed class GeminiAssistente(
+    HttpClient http,
+    ITranscritorAudio transcritorAudio,
+    IOptions<GeminiOptions> opcoes,
+    ILogger<GeminiAssistente> log) : IAssistenteIa
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -32,6 +36,18 @@ public sealed class GeminiAssistente(HttpClient http, IOptions<GeminiOptions> op
     public async Task<PedidoInterpretado> InterpretarPedidoAsync(string? texto, byte[]? audio, string? audioMimeType,
         IReadOnlyList<Insumo> catalogo, CancellationToken ct)
     {
+        string? transcricaoGroq = null;
+        if (audio is not null)
+        {
+            // Tenta primeiro transcrever com Groq Whisper Large v3 (mais rápido e economiza tokens)
+            transcricaoGroq = await transcritorAudio.TranscreverAsync(audio, audioMimeType ?? "audio/ogg", ct);
+            if (!string.IsNullOrWhiteSpace(transcricaoGroq))
+            {
+                texto = transcricaoGroq;
+                audio = null; // Envia texto para o Gemini, poupando processamento de áudio
+            }
+        }
+
         var sb = new StringBuilder("CATÁLOGO DE INSUMOS (id | categoria | nome | espessura_mm | unidade):\n");
         foreach (var i in catalogo)
             sb.Append(i.Id).Append(" | ").Append(i.Categoria).Append(" | ").Append(i.Nome).Append(" | ")
@@ -49,7 +65,12 @@ public sealed class GeminiAssistente(HttpClient http, IOptions<GeminiOptions> op
         {
             partes.Add(new JsonObject { ["text"] = $"PEDIDO DO MARCENEIRO (texto):\n\"\"\"\n{texto}\n\"\"\"" });
         }
-        return await GerarAsync<PedidoInterpretado>(Prompts.Pedido, partes, Schemas.Pedido, ct);
+        var resultado = await GerarAsync<PedidoInterpretado>(Prompts.Pedido, partes, Schemas.Pedido, ct);
+        if (transcricaoGroq is not null && string.IsNullOrWhiteSpace(resultado.Transcricao))
+        {
+            return resultado with { Transcricao = transcricaoGroq };
+        }
+        return resultado;
     }
 
     private static JsonObject Inline(byte[] dados, string mime) =>

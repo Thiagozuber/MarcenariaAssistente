@@ -19,8 +19,15 @@ public static class DependencyInjection
     {
         services.AddOptions<SupabaseOptions>().Bind(config.GetSection(SupabaseOptions.Secao)).ValidateDataAnnotations().ValidateOnStart();
         services.AddOptions<GeminiOptions>().Bind(config.GetSection(GeminiOptions.Secao)).ValidateDataAnnotations().ValidateOnStart();
+        services.AddOptions<GroqOptions>().Bind(config.GetSection(GroqOptions.Secao));
         services.AddOptions<OficinaOptions>().Bind(config.GetSection(OficinaOptions.Secao));
         services.AddOptions<McpOptions>().Bind(config.GetSection(McpOptions.Secao));
+
+        services.AddHttpClient<ITranscritorAudio, GroqTranscritor>(http =>
+        {
+            http.BaseAddress = new Uri("https://api.groq.com/");
+            http.Timeout = TimeSpan.FromSeconds(30);
+        });
 
         services.AddHttpClient<IRepositorio, SupabaseRepositorio>((sp, http) =>
         {

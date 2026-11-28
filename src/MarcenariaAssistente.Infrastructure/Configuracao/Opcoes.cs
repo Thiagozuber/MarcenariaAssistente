@@ -18,6 +18,13 @@ public sealed class GeminiOptions
     [Range(5, 120)] public int TimeoutSegundos { get; set; } = 60;
 }
 
+public sealed class GroqOptions
+{
+    public const string Secao = "Groq";
+    public string? ApiKey { get; set; }
+    public string Modelo { get; set; } = "whisper-large-v3";
+}
+
 public sealed class TelegramOptions
 {
     public const string Secao = "Telegram";
