@@ -68,6 +68,9 @@ app.UseRateLimiter();
 // Keep-alive (UptimeRobot / cron-job.org): barato, sem tocar no banco.
 app.MapGet("/health", () => Results.Ok(new { status = "ok", ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }));
 
+// Fallback explícito para index.html na raiz
+app.MapGet("/", () => Results.Content(File.ReadAllText(Path.Combine(app.Environment.WebRootPath ?? "wwwroot", "index.html")), "text/html"));
+
 // Endpoints da Interface Web
 app.MapGet("/api/web/insumos", async (IRepositorio repo, IOptions<OficinaOptions> ofc, CancellationToken ct) =>
 {
