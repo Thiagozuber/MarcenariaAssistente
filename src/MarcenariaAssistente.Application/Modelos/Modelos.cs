@@ -6,6 +6,16 @@ namespace MarcenariaAssistente.Application.Modelos;
 
 public sealed record Operador(Guid Id, Guid OficinaId, string Nome);
 
+public sealed record IaDiagnostico
+{
+    public bool GeminiOk { get; init; }
+    public string? ModeloAtivo { get; init; }
+    public List<string> ModelosFlash { get; init; } = [];
+    public string? ErroGemini { get; init; }
+    public bool GroqConfigurado { get; init; }
+    public bool GroqOk { get; init; }
+}
+
 public sealed record PadraoOficina
 {
     public Guid Id { get; init; }
@@ -24,6 +34,7 @@ public sealed record Oficina
     public string Nome { get; init; } = "";
     public string? Contato { get; init; }
     public string? LogoUrl { get; init; }
+    public string? CorPrimaria { get; init; }
     public decimal ValorDiariaOficina { get; init; }
     public decimal MargemLucroPercentual { get; init; }
     public decimal TaxasPercentual { get; init; }
@@ -173,6 +184,7 @@ public sealed record DocumentoCliente
     public required string NomeOficina { get; init; }
     public string? Contato { get; init; }
     public byte[]? Logo { get; init; }
+    public string? CorPrimaria { get; init; }
     public required long Numero { get; init; }
     public required DateOnly Data { get; init; }
     public required string Cliente { get; init; }

@@ -66,7 +66,7 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
 
         await AtualizarEstoqueInsumoAsync(insumoId, atual, null, ct);
 
-        await InserirAsync<List<IdRow>>("estoque_movimentacoes", new
+        (await EnviarAsync(HttpMethod.Post, "estoque_movimentacoes", new
         {
             oficina_id = oficinaId,
             insumo_id = insumoId,
@@ -76,8 +76,33 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
             quantidade_anterior = anterior,
             quantidade_atual = atual,
             motivo
-        }, ct);
+        }, ct)).Dispose();
     }
+
+    private static readonly string[] CategoriasOk = ["chapa", "fundo", "fita", "dobradica", "corredica", "puxador", "outros"];
+    private static readonly string[] UnidadesOk = ["chapa", "metro", "un", "par", "kg", "litro", "rolo"];
+
+    public async Task AtualizarInsumoAsync(Guid oficinaId, Guid insumoId, string nome, string categoria, string unidade, decimal preco, decimal estoque, decimal minimo, CancellationToken ct)
+    {
+        var corpo = new Dictionary<string, object?>
+        {
+            ["nome"] = nome.Trim(),
+            ["nome_normalizado"] = Normalizador.Normalizar(nome),
+            ["categoria"] = CategoriasOk.Contains(categoria) ? categoria : "outros",
+            ["unidade"] = UnidadesOk.Contains(unidade) ? unidade : "un",
+            ["preco_custo"] = Math.Max(0, preco),
+            ["quantidade_estoque"] = Math.Max(0, estoque),
+            ["estoque_minimo"] = Math.Max(0, minimo),
+            ["atualizado_em"] = DateTimeOffset.UtcNow,
+        };
+        (await EnviarAsync(HttpMethod.Patch, $"insumos?id=eq.{insumoId}&oficina_id=eq.{oficinaId}", corpo, ct)).Dispose();
+    }
+
+    public async Task ExcluirInsumoAsync(Guid oficinaId, Guid insumoId, CancellationToken ct) =>
+        (await EnviarAsync(HttpMethod.Delete, $"insumos?id=eq.{insumoId}&oficina_id=eq.{oficinaId}", new { }, ct)).Dispose();
+
+    public async Task ExcluirOrcamentoAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct) =>
+        (await EnviarAsync(HttpMethod.Delete, $"orcamentos?id=eq.{orcamentoId}&oficina_id=eq.{oficinaId}", new { }, ct)).Dispose();
 
     public async Task<Guid> UpsertInsumoAsync(Guid oficinaId, ItemNotaFiscal item, string? fornecedor, string origem, CancellationToken ct)
     {
@@ -86,8 +111,8 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
             ["p_oficina_id"] = oficinaId,
             ["p_nome"] = item.Nome.Trim(),
             ["p_nome_normalizado"] = Normalizador.Normalizar(item.Nome),
-            ["p_categoria"] = item.Categoria,
-            ["p_unidade"] = item.Unidade,
+            ["p_categoria"] = CategoriasOk.Contains(item.Categoria) ? item.Categoria : "outros",
+            ["p_unidade"] = UnidadesOk.Contains(item.Unidade) ? item.Unidade : "un",
             ["p_espessura_mm"] = item.EspessuraMm,
             ["p_preco"] = item.PrecoUnitario,
             ["p_fornecedor"] = fornecedor,

@@ -57,7 +57,10 @@ public sealed class TelegramWorker(
             if (u.CallbackQuery is { } cb)
             {
                 await tg.ResponderCallbackAsync(cb.Id, ct);
-                if (cb.Message is not null) await tg.RemoverBotoesAsync(msg.ChatId, cb.Message.MessageId, ct);
+                // Mantém os botões do orçamento visíveis para o marceneiro poder clicar em PDF, Ficha OS, Madeireira e Aprovar em sequência.
+                // Só remove os botões em ações terminais (nota aplicada/descartada ou orçamento cancelado).
+                var acaoFinal = cb.Data is not null && (cb.Data.StartsWith("nf:") || cb.Data.StartsWith("orc:x:") || cb.Data.StartsWith("orc:st:cancelado:"));
+                if (acaoFinal && cb.Message is not null) await tg.RemoverBotoesAsync(msg.ChatId, cb.Message.MessageId, ct);
             }
             await tg.DigitandoAsync(msg.ChatId, ct);
 
@@ -126,7 +129,9 @@ public sealed class TelegramInicializador(TelegramClient tg, FilaTelegram fila, 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         var o = opcoes.Value;
-        try { await tg.DefinirComandosAsync(ct); } catch (Exception ex) { log.LogWarning(ex, "Não foi possível definir comandos"); }
+        try { await tg.DefinirComandosAsync(ct); }
+        catch (Exception ex) when (!ct.IsCancellationRequested) { try { log.LogWarning(ex, "Não foi possível definir comandos"); } catch { } }
+        if (ct.IsCancellationRequested) return;
 
         if (!string.IsNullOrWhiteSpace(o.PublicUrl))
         {

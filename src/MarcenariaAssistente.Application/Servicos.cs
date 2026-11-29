@@ -82,6 +82,43 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
         return await repo.SalvarOrcamentoAsync(oficinaId, operadorId, $"Projeto arquitetônico: {projetoArq.ResumoGeral}", pedido, calc, ct);
     }
 
+    /// <summary>Aplica itens de uma nota fiscal: atualiza preços, define estoque mínimo padrão se zerado e dá ENTRADA no estoque.</summary>
+    public async Task<int> ImportarNotaAsync(Guid oficinaId, string? fornecedor, IEnumerable<ItemNotaFiscal> itens, string origem, CancellationToken ct)
+    {
+        var existentes = (await repo.ListarInsumosAsync(oficinaId, ct)).ToDictionary(i => i.Id);
+        var n = 0;
+        foreach (var item in itens)
+        {
+            var id = await repo.UpsertInsumoAsync(oficinaId, item, fornecedor, origem, ct);
+            if (item.Quantidade > 0)
+                await repo.RegistrarMovimentacaoEstoqueAsync(oficinaId, id, null, "entrada", item.Quantidade, $"Entrada via nota fiscal - {fornecedor ?? "fornecedor"}", ct);
+
+            if (!existentes.TryGetValue(id, out var ex) || ex.EstoqueMinimo <= 0)
+            {
+                var minPadrao = item.Categoria switch { "fita" => 20m, "dobradica" => 10m, "puxador" => 6m, "corredica" => 4m, _ => 2m };
+                var saldoAtual = (ex?.QuantidadeEstoque ?? 0m) + Math.Max(0m, item.Quantidade);
+                await repo.AtualizarEstoqueInsumoAsync(id, saldoAtual, minPadrao, ct);
+            }
+            n++;
+        }
+        return n;
+    }
+
+    /// <summary>Gera uma variação do orçamento (ex.: econômica = margem menor, premium = margem maior) sem chamar IA.</summary>
+    public async Task<OrcamentoSalvo?> CriarVariacaoAsync(Guid oficinaId, Guid orcamentoId, string tipo, CancellationToken ct)
+    {
+        var orc = await repo.ObterOrcamentoAsync(oficinaId, orcamentoId, ct);
+        if (orc is null) return null;
+        var of = await repo.ObterOficinaAsync(oficinaId, ct);
+        var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
+
+        var (delta, rotulo) = tipo == "premium" ? (10m, "Opção Premium") : (-8m, "Opção Econômica");
+        var parametros = of.Parametros() with { MargemLucroPercentual = Math.Max(5m, of.MargemLucroPercentual + delta) };
+        var pedido = orc.Projeto with { Cliente = $"{orc.ClienteNome} ({rotulo})" };
+        var calculo = MotorOrcamento.Calcular(MontarProjeto(pedido, catalogo), parametros);
+        return await repo.SalvarOrcamentoAsync(oficinaId, null, $"Variação {rotulo} do orçamento #{orc.Numero}", pedido, calculo, ct);
+    }
+
     public async Task<(byte[] Pdf, OrcamentoSalvo Orcamento)?> GerarPdfClienteAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct)
     {
         var orc = await repo.ObterOrcamentoAsync(oficinaId, orcamentoId, ct);
@@ -93,6 +130,7 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
             NomeOficina = of.Nome,
             Contato = of.Contato,
             Logo = await logo.BaixarAsync(of.LogoUrl, ct),
+            CorPrimaria = of.CorPrimaria,
             Numero = orc.Numero,
             Data = DateOnly.FromDateTime(orc.CriadoEm.ToOffset(TimeSpan.FromHours(-3)).DateTime),
             Cliente = orc.ClienteNome,
@@ -277,15 +315,40 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
     {
         var (dados, mime) = await msg.BaixarAnexo!(ct);
         var nota = await ia.ExtrairNotaFiscalAsync(dados, mime, ct);
-        if (!nota.EhNotaFiscal || nota.Itens.Count == 0)
-            return [RespostaSaida.Texto("Não consegui identificar itens de nota fiscal nessa imagem. Tente uma foto mais nítida, bem iluminada e de frente.")];
+        if (nota.EhNotaFiscal && nota.Itens.Count > 0)
+        {
+            var id = await repo.SalvarNotaFiscalAsync(op.OficinaId, op.Id, nota, ct);
+            var sb = new StringBuilder($"📦 <b>Nota de {Formatacao.H(nota.Fornecedor ?? "fornecedor não identificado")}</b>\n\n");
+            foreach (var i in nota.Itens)
+                sb.AppendLine($"• {Formatacao.H(i.Nome)} <i>({i.Categoria})</i>: {i.Quantidade:0.##} {i.Unidade} × {Formatacao.Moeda(i.PrecoUnitario)}");
+            sb.AppendLine("\nConfere? Ao salvar, os preços são atualizados e os itens entram no estoque.");
+            return [RespostaSaida.Texto(sb.ToString(), new Botao("✅ Salvar preços e estoque", $"nf:ok:{id}"), new Botao("❌ Descartar", $"nf:x:{id}"))];
+        }
 
-        var id = await repo.SalvarNotaFiscalAsync(op.OficinaId, op.Id, nota, ct);
-        var sb = new StringBuilder($"📦 <b>Nota de {Formatacao.H(nota.Fornecedor ?? "fornecedor não identificado")}</b>\n\n");
-        foreach (var i in nota.Itens)
-            sb.AppendLine($"• {Formatacao.H(i.Nome)} <i>({i.Categoria})</i>: {Formatacao.Moeda(i.PrecoUnitario)}/{i.Unidade}");
-        sb.AppendLine("\nConfere? Ao salvar, os preços entram no cálculo dos próximos orçamentos.");
-        return [RespostaSaida.Texto(sb.ToString(), new Botao("✅ Salvar preços", $"nf:ok:{id}"), new Botao("❌ Descartar", $"nf:x:{id}"))];
+        // Não é nota fiscal -> tenta interpretar como Projeto de Arquitetura / Planta (PDF ou foto)
+        var oficina = await repo.ObterOficinaAsync(op.OficinaId, ct);
+        var catalogo = await repo.ListarInsumosAsync(op.OficinaId, ct);
+        var padroes = (await repo.ListarPadroesAsync(op.OficinaId, ct)).Where(p => p.Ativo).Select(p => $"[{p.Titulo}]\n{p.Conteudo}");
+        var diretrizes = string.Join("\n\n", new[] { oficina.DiretrizesIa }.Concat(padroes).Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        var proj = await ia.InterpretarProjetoArquiteturaAsync(dados, mime, catalogo, diretrizes, ct);
+        if (proj.EhProjetoValido && proj.Modulos.Count > 0)
+        {
+            var cliente = !string.IsNullOrWhiteSpace(msg.Texto) ? msg.Texto.Trim() : "Cliente do Projeto";
+            var orc = await orcamentos.CriarOrcamentoDeProjetoArquiteturaAsync(op.OficinaId, op.Id, cliente, proj, ct);
+            var sbProj = new StringBuilder($"📐 <b>Projeto lido com sucesso!</b> ({proj.Modulos.Count} módulo(s))\n");
+            if (!string.IsNullOrWhiteSpace(proj.ResumoGeral))
+                sbProj.AppendLine($"<i>{Formatacao.H(proj.ResumoGeral)}</i>\n");
+            sbProj.Append(Formatacao.ResumoInterno(orc, oficina));
+            return [RespostaSaida.Texto(sbProj.ToString(),
+                new Botao("📄 PDF do cliente", $"orc:g:{orc.Id}"),
+                new Botao("🔨 Ficha de Corte / OS", $"orc:os:{orc.Id}"),
+                new Botao("📋 Pedido Madeireira", $"orc:m:{orc.Id}"),
+                new Botao("✅ Aprovar (Baixa Estoque)", $"orc:st:aprovado:{orc.Id}"),
+                new Botao("🗑️ Cancelar", $"orc:st:cancelado:{orc.Id}"))];
+        }
+
+        return [RespostaSaida.Texto("Não consegui identificar uma nota fiscal nem um projeto/planta nesse arquivo. Tente enviar um PDF ou foto mais nítida.")];
     }
 
     // ---------------- Pedido de orçamento ----------------
@@ -317,7 +380,7 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
     private async Task<IReadOnlyList<RespostaSaida>> ProcessarAcaoAsync(Operador op, string acao, CancellationToken ct)
     {
         var partes = acao.Split(':');
-        if (partes.Length != 3 || !Guid.TryParse(partes[2], out var id)) return [RespostaSaida.Texto("Ação inválida.")];
+        if (partes.Length < 3 || !Guid.TryParse(partes[^1], out var id)) return [RespostaSaida.Texto("Ação inválida.")];
 
         switch (partes[0], partes[1])
         {
@@ -325,9 +388,9 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
             {
                 var nota = await repo.ObterNotaFiscalAsync(op.OficinaId, id, ct);
                 if (nota is null || nota.Status != "pendente") return [RespostaSaida.Texto("Essa nota já foi processada.")];
-                foreach (var item in nota.Itens) await repo.UpsertInsumoAsync(op.OficinaId, item, nota.Fornecedor, "nota_fiscal", ct);
+                await orcamentos.ImportarNotaAsync(op.OficinaId, nota.Fornecedor, nota.Itens, "nota_fiscal", ct);
                 await repo.AtualizarStatusNotaFiscalAsync(id, "aplicada", ct);
-                return [RespostaSaida.Texto($"✅ {nota.Itens.Count} preço(s) atualizado(s).")];
+                return [RespostaSaida.Texto($"✅ {nota.Itens.Count} item(ns) atualizado(s) e dado entrada no estoque.")];
             }
             case ("nf", "x"):
                 await repo.AtualizarStatusNotaFiscalAsync(id, "descartada", ct);
@@ -338,7 +401,7 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
                 if (r is null) return [RespostaSaida.Texto("Orçamento não encontrado ou cancelado.")];
                 var (bytes, orc) = r.Value;
                 var nome = $"Orcamento-{orc.Numero}-{Arquivo(orc.ClienteNome)}.pdf";
-                return [new RespostaSaida { Documento = bytes, NomeDocumento = nome, TextoHtml = $"📄 Orçamento #{orc.Numero} pronto para encaminhar ao cliente." }];
+                return [new RespostaSaida { Documento = bytes, NomeDocumento = nome, TextoHtml = $"📄 <b>Selecionado: PDF do Cliente</b>\nOrçamento #{orc.Numero} pronto para encaminhar ao cliente (status: <b>ENVIADO</b>). Os demais botões acima continuam disponíveis." }];
             }
             case ("orc", "os"):
             {
@@ -346,7 +409,7 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
                 if (r is null) return [RespostaSaida.Texto("Orçamento não encontrado ou cancelado.")];
                 var (bytes, orc) = r.Value;
                 var nome = $"OrdemServico-{orc.Numero}-{Arquivo(orc.ClienteNome)}.pdf";
-                return [new RespostaSaida { Documento = bytes, NomeDocumento = nome, TextoHtml = $"🔨 <b>Ordem de Serviço & Ficha de Corte #{orc.Numero}</b> para a oficina." }];
+                return [new RespostaSaida { Documento = bytes, NomeDocumento = nome, TextoHtml = $"🔨 <b>Selecionado: Ficha de Corte / OS</b>\nOrdem de Serviço #{orc.Numero} pronta para a oficina." }];
             }
             case ("orc", "m"):
             {
@@ -354,17 +417,16 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
                 if (orc is null) return [RespostaSaida.Texto("Orçamento não encontrado.")];
                 var of = await repo.ObterOficinaAsync(op.OficinaId, ct);
                 var pedidoTexto = Formatacao.GerarPedidoMadeireiraTexto(orc, of);
-                return [RespostaSaida.Texto($"📋 <b>Pedido para Madeireira (copie e envie no WhatsApp):</b>\n\n<pre>{Formatacao.H(pedidoTexto)}</pre>")];
+                return [RespostaSaida.Texto($"📋 <b>Selecionado: Pedido Madeireira (Orçamento #{orc.Numero})</b>\nCopie e envie no WhatsApp:\n\n<pre>{Formatacao.H(pedidoTexto)}</pre>")];
             }
             case ("orc", "st"):
             {
-                // formato: orc:st:<status>:<id>
                 var partesSub = acao.Split(':');
                 if (partesSub.Length == 4 && Guid.TryParse(partesSub[3], out var orcId))
                 {
                     var novoStatus = partesSub[2];
                     var (st, aviso) = await orcamentos.AlterarStatusAsync(op.OficinaId, orcId, novoStatus, ct);
-                    var msgRetorno = $"Status do orçamento atualizado para <b>{st.ToUpper()}</b>.";
+                    var msgRetorno = $"✅ <b>Selecionado: {st.ToUpper()}</b>\nStatus do orçamento atualizado para <b>{st.ToUpper()}</b>.";
                     if (!string.IsNullOrWhiteSpace(aviso)) msgRetorno += $"\n\n{aviso}";
                     return [RespostaSaida.Texto(msgRetorno)];
                 }

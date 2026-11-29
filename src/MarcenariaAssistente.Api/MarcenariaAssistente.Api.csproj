@@ -17,6 +17,7 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>true</TieredPGO>
+    <UseAppHost>false</UseAppHost>
   </PropertyGroup>
 
 </Project>

@@ -55,9 +55,9 @@ public sealed class SupabaseLogWriter(SupabaseLogProvider provider, IHttpClientF
                 using var http = httpFactory.CreateClient(NomeCliente);
                 using var resp = await http.PostAsJsonAsync("system_logs", item, ct);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException && ex is not ObjectDisposedException && !ct.IsCancellationRequested)
             {
-                log.LogWarning(ex, "Falha ao gravar log no Supabase");
+                try { log.LogWarning(ex, "Falha ao gravar log no Supabase"); } catch { }
             }
         }
     }

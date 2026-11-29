@@ -55,15 +55,15 @@ public sealed record LinhaCusto(string Item, string Unidade, decimal Quantidade,
 
 public sealed record ResultadoOrcamento
 {
-    public required IReadOnlyList<LinhaCusto> Materiais { get; init; }
-    public required decimal CustoMateriais { get; init; }
-    public required decimal CustoMaoDeObra { get; init; }
-    public required decimal CustoTotal { get; init; }
-    public required decimal ValorMargem { get; init; }
-    public required decimal ValorTaxas { get; init; }
-    public required decimal ValorArredondamento { get; init; }
-    public required decimal PrecoFinal { get; init; }
-    public required decimal AreaMdfM2 { get; init; }
-    public required decimal MetrosFita { get; init; }
-    public required IReadOnlyList<string> Avisos { get; init; }
+    public IReadOnlyList<LinhaCusto> Materiais { get; init; } = [];
+    public decimal CustoMateriais { get; init; }
+    public decimal CustoMaoDeObra { get; init; }
+    public decimal CustoTotal { get; init; }
+    public decimal ValorMargem { get; init; }
+    public decimal ValorTaxas { get; init; }
+    public decimal ValorArredondamento { get; init; }
+    public decimal PrecoFinal { get; init; }
+    public decimal AreaMdfM2 { get; init; }
+    public decimal MetrosFita { get; init; }
+    public IReadOnlyList<string> Avisos { get; init; } = [];
 }

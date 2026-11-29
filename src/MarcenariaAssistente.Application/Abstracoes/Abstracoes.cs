@@ -12,6 +12,8 @@ public interface IAssistenteIa
 
     Task<ProjetoArquiteturaExtraido> InterpretarProjetoArquiteturaAsync(byte[] arquivo, string mimeType,
         IReadOnlyList<Insumo> catalogo, string? diretrizesOficina, CancellationToken ct);
+
+    Task<IaDiagnostico> DiagnosticarAsync(CancellationToken ct);
 }
 
 public interface IRepositorio
@@ -23,6 +25,9 @@ public interface IRepositorio
     Task<IReadOnlyList<Insumo>> ListarInsumosAsync(Guid oficinaId, CancellationToken ct);
     Task<Guid> UpsertInsumoAsync(Guid oficinaId, ItemNotaFiscal item, string? fornecedor, string origem, CancellationToken ct);
     Task AtualizarEstoqueInsumoAsync(Guid insumoId, decimal novaQuantidade, decimal? novoMinimo, CancellationToken ct);
+    Task AtualizarInsumoAsync(Guid oficinaId, Guid insumoId, string nome, string categoria, string unidade, decimal preco, decimal estoque, decimal minimo, CancellationToken ct);
+    Task ExcluirInsumoAsync(Guid oficinaId, Guid insumoId, CancellationToken ct);
+    Task ExcluirOrcamentoAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct);
     Task RegistrarMovimentacaoEstoqueAsync(Guid oficinaId, Guid insumoId, Guid? orcamentoId, string tipo, decimal qtd, string? motivo, CancellationToken ct);
 
     Task<Guid> SalvarNotaFiscalAsync(Guid oficinaId, Guid? operadorId, NotaFiscalExtraida nota, CancellationToken ct);

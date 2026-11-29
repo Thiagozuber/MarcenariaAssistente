@@ -11,60 +11,71 @@ namespace MarcenariaAssistente.Infrastructure.Pdf;
 public sealed class QuestPdfGerador : IGeradorPdf
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
-    private const string Cor = "#5D4037"; // marrom madeira
+    private const string CorPadrao = "#1976D2";
 
-    static QuestPdfGerador() => QuestPDF.Settings.License = LicenseType.Community;
-
-    public byte[] GerarOrcamentoCliente(DocumentoCliente d) => Document.Create(doc => doc.Page(page =>
+    static QuestPdfGerador()
     {
-        page.Size(PageSizes.A4);
-        page.Margin(36);
-        page.DefaultTextStyle(t => t.FontSize(10.5f).FontColor(Colors.Grey.Darken4));
+        QuestPDF.Settings.License = LicenseType.Community;
+        QuestPDF.Settings.CheckIfAllTextGlyphsAreAvailable = false;
+    }
 
-        page.Header().PaddingBottom(12).BorderBottom(2).BorderColor(Cor).Row(row =>
+    private static string CorValida(string? cor) =>
+        !string.IsNullOrWhiteSpace(cor) && cor.StartsWith('#') && (cor.Length == 7 || cor.Length == 4) ? cor : CorPadrao;
+
+    public byte[] GerarOrcamentoCliente(DocumentoCliente d)
+    {
+        var cor = CorValida(d.CorPrimaria);
+        return Document.Create(doc => doc.Page(page =>
         {
-            if (d.Logo is { Length: > 0 })
-                row.ConstantItem(80).Height(60).Image(d.Logo).FitArea();
-            row.RelativeItem().PaddingLeft(d.Logo is { Length: > 0 } ? 12 : 0).Column(c =>
-            {
-                c.Item().Text(d.NomeOficina).FontSize(18).Bold().FontColor(Cor);
-                if (!string.IsNullOrWhiteSpace(d.Contato)) c.Item().Text(d.Contato).FontColor(Colors.Grey.Darken1);
-            });
-            row.ConstantItem(150).AlignRight().Column(c =>
-            {
-                c.Item().AlignRight().Text($"ORÇAMENTO Nº {d.Numero}").Bold().FontSize(12);
-                c.Item().AlignRight().Text(d.Data.ToString("dd/MM/yyyy", PtBr));
-            });
-        });
+            page.Size(PageSizes.A4);
+            page.Margin(36);
+            page.DefaultTextStyle(t => t.FontSize(10.5f).FontColor(Colors.Grey.Darken4));
 
-        page.Content().PaddingVertical(16).Column(col =>
-        {
-            col.Spacing(14);
-            col.Item().Text(t => { t.Span("Cliente: ").Bold(); t.Span(d.Cliente); });
-            col.Item().Text(d.Ambiente).FontSize(14).Bold().FontColor(Cor);
-
-            Secao(col, "Descrição dos móveis", d.Itens);
-            if (d.Especificacoes.Count > 0) Secao(col, "Especificações técnicas", d.Especificacoes);
-
-            col.Item().Background(Colors.Grey.Lighten4).Padding(12).Column(c =>
+            page.Header().PaddingBottom(12).BorderBottom(2).BorderColor(cor).Row(row =>
             {
-                c.Spacing(4);
-                c.Item().Text(t => { t.Span("Prazo de entrega: ").Bold(); t.Span($"{d.PrazoEntregaDias} dias após a confirmação"); });
-                c.Item().Text(t => { t.Span("Condições de pagamento: ").Bold(); t.Span(d.CondicoesPagamento); });
-                c.Item().Text(t => { t.Span("Validade da proposta: ").Bold(); t.Span($"{d.ValidadeDias} dias"); });
+                if (d.Logo is { Length: > 0 })
+                    row.ConstantItem(80).Height(60).Image(d.Logo).FitArea();
+                row.RelativeItem().PaddingLeft(d.Logo is { Length: > 0 } ? 12 : 0).Column(c =>
+                {
+                    c.Item().Text(d.NomeOficina).FontSize(18).Bold().FontColor(cor);
+                    if (!string.IsNullOrWhiteSpace(d.Contato)) c.Item().Text(d.Contato).FontColor(Colors.Grey.Darken1);
+                });
+                row.ConstantItem(150).AlignRight().Column(c =>
+                {
+                    c.Item().AlignRight().Text($"ORÇAMENTO Nº {d.Numero}").Bold().FontSize(12);
+                    c.Item().AlignRight().Text(d.Data.ToString("dd/MM/yyyy", PtBr));
+                });
             });
 
-            col.Item().AlignRight().Background(Cor).PaddingVertical(10).PaddingHorizontal(16)
-                .Text($"VALOR TOTAL: {d.ValorTotal.ToString("C2", PtBr)}").FontSize(16).Bold().FontColor(Colors.White);
-        });
+            page.Content().PaddingVertical(16).Column(col =>
+            {
+                col.Spacing(14);
+                col.Item().Text(t => { t.Span("Cliente: ").Bold(); t.Span(d.Cliente); });
+                col.Item().Text(d.Ambiente).FontSize(14).Bold().FontColor(cor);
 
-        page.Footer().AlignCenter().Text(t =>
-        {
-            t.DefaultTextStyle(s => s.FontSize(8).FontColor(Colors.Grey.Medium));
-            t.Span("Móveis sob medida. Medidas finais confirmadas na visita técnica. Página ");
-            t.CurrentPageNumber();
-        });
-    })).GeneratePdf();
+                Secao(col, "Descrição dos móveis", d.Itens);
+                if (d.Especificacoes.Count > 0) Secao(col, "Especificações técnicas", d.Especificacoes);
+
+                col.Item().Background(Colors.Grey.Lighten4).Padding(12).Column(c =>
+                {
+                    c.Spacing(4);
+                    c.Item().Text(t => { t.Span("Prazo de entrega: ").Bold(); t.Span($"{d.PrazoEntregaDias} dias após a confirmação"); });
+                    c.Item().Text(t => { t.Span("Condições de pagamento: ").Bold(); t.Span(d.CondicoesPagamento); });
+                    c.Item().Text(t => { t.Span("Validade da proposta: ").Bold(); t.Span($"{d.ValidadeDias} dias"); });
+                });
+
+                col.Item().AlignRight().Background(cor).PaddingVertical(10).PaddingHorizontal(16)
+                    .Text($"VALOR TOTAL: {d.ValorTotal.ToString("C2", PtBr)}").FontSize(16).Bold().FontColor(Colors.White);
+            });
+
+            page.Footer().AlignCenter().Text(t =>
+            {
+                t.DefaultTextStyle(s => s.FontSize(8).FontColor(Colors.Grey.Medium));
+                t.Span("Móveis sob medida. Medidas finais confirmadas na visita técnica. Página ");
+                t.CurrentPageNumber();
+            });
+        })).GeneratePdf();
+    }
 
     private static void Secao(ColumnDescriptor col, string titulo, IReadOnlyList<string> linhas) => col.Item().Column(c =>
     {
@@ -75,8 +86,8 @@ public sealed class QuestPdfGerador : IGeradorPdf
 
     public byte[] GerarOrdemDeServico(OrcamentoSalvo orc, Oficina of)
     {
-        const string CorOficina = "#1E293B"; // Slate escuro técnico
-        const string CorDestaque = "#1976D2"; // ZFit Blue
+        const string CorOficina = "#1E293B";
+        var CorDestaque = CorValida(of.CorPrimaria);
 
         var pecas = CalcularPecasCorte(orc);
 
@@ -116,7 +127,7 @@ public sealed class QuestPdfGerador : IGeradorPdf
                 // Alerta da Oficina
                 col.Item().Background("#EFF6FF").Border(1).BorderColor("#BFDBFE").Padding(6).Row(r =>
                 {
-                    r.RelativeItem().Text("⚠️ ATENÇÃO MARCENARIA: Todas as medidas de corte estão em MILÍMETROS (mm). Confira o esquadro e espessura real do lote antes de iniciar o corte.")
+                    r.RelativeItem().Text("ATENÇÃO MARCENARIA: Todas as medidas de corte estão em MILÍMETROS (mm). Confira o esquadro e a espessura real do lote antes de iniciar o corte.")
                         .FontSize(8.5f).FontColor("#1E40AF").Bold();
                 });
 
@@ -205,7 +216,7 @@ public sealed class QuestPdfGerador : IGeradorPdf
             page.Footer().AlignCenter().Text(t =>
             {
                 t.DefaultTextStyle(s => s.FontSize(8).FontColor(Colors.Grey.Medium));
-                t.Span("Documento interno operacional de oficina • MarcenariaAssistente • Página ");
+                t.Span($"Documento interno operacional de oficina • {of.Nome} • Página ");
                 t.CurrentPageNumber();
             });
         })).GeneratePdf();

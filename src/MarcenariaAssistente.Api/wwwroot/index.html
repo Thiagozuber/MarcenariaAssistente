@@ -3,16 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MarcenariaAssistente - ERP & IA para Marcenaria</title>
+    <title>Gestão de Marcenaria • ERP & Assistente IA</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            /* Tema Azul ZFit */
             --primary: #1976D2;
             --primary-hover: #1565C0;
-            --primary-light: #E3F2FD;
+            --primary-light: rgba(25, 118, 210, 0.14);
             --accent: #0288D1;
-            
+
             --bg: #F4F6F9;
             --surface: #FFFFFF;
             --surface-card: #FFFFFF;
@@ -21,9 +20,9 @@
             --border: #E2E8F0;
             --table-hover: #F8FAFC;
             --box-bg: #F8FAFC;
-            --chat-user-bg: #E3F2FD;
+            --chat-user-bg: rgba(25, 118, 210, 0.12);
             --chat-assistant-bg: #FFFFFF;
-            
+
             --success: #10B981;
             --warning: #F59E0B;
             --danger: #EF4444;
@@ -31,11 +30,6 @@
         }
 
         body.dark-mode {
-            --primary: #2196F3;
-            --primary-hover: #1E88E5;
-            --primary-light: #1565C0;
-            --accent: #00B0FF;
-
             --bg: #0F172A;
             --surface: #1E293B;
             --surface-card: #1E293B;
@@ -44,240 +38,235 @@
             --border: #334155;
             --table-hover: #243248;
             --box-bg: #141E33;
-            --chat-user-bg: #1E3A8A;
+            --chat-user-bg: rgba(33, 150, 243, 0.22);
             --chat-assistant-bg: #1E293B;
         }
 
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); line-height: 1.5; transition: background-color 0.2s, color 0.2s; }
-        .container { max-width: 1140px; margin: 0 auto; padding: 20px; }
-        
-        /* Header */
-        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
-        .logo-area { display: flex; align-items: center; gap: 12px; }
+        .container { max-width: 1220px; margin: 0 auto; padding: 18px 20px; }
+
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 10px; }
+        .logo-area { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .logo-img { height: 34px; max-width: 120px; object-fit: contain; border-radius: 6px; display: none; }
         .logo { font-size: 20px; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 8px; }
-        .header-actions { display: flex; align-items: center; gap: 12px; }
-        
-        .theme-toggle { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 6px; }
+        .header-actions { display: flex; align-items: center; gap: 10px; }
+
+        .theme-toggle { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; width: auto; }
         .theme-toggle:hover { background: var(--table-hover); }
 
-        /* Navigation Tabs */
-        .nav-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 20px; padding-bottom: 8px; overflow-x: auto; }
-        .tab-btn { background: none; border: none; padding: 9px 16px; font-weight: 600; color: var(--text-muted); cursor: pointer; border-radius: 8px; font-size: 13.5px; transition: all 0.2s; white-space: nowrap; }
+        .nav-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 18px; padding-bottom: 8px; overflow-x: auto; }
+        .tab-btn { background: none; border: none; padding: 9px 15px; font-weight: 600; color: var(--text-muted); cursor: pointer; border-radius: 8px; font-size: 13px; transition: all 0.2s; white-space: nowrap; width: auto; }
         .tab-btn.active { background: var(--primary); color: white; }
         .tab-content { display: none; }
         .tab-content.active { display: block; }
 
-        /* Dashboard Stats */
-        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 20px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
         .stat-card { background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
         .stat-label { font-size: 11.5px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 4px; }
         .stat-value { font-size: 22px; font-weight: 700; color: var(--primary); }
 
         .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-        @media(max-width: 768px) { .grid { grid-template-columns: 1fr; } }
-        .card { background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 18px; }
-        .card-title { font-size: 15px; font-weight: 600; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; color: var(--primary); }
-        
-        textarea, input[type="text"], input[type="number"], input[type="file"], select { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 13.5px; margin-bottom: 10px; outline: none; background: var(--surface); color: var(--text); }
-        textarea:focus, input:focus, select:focus { border-color: var(--primary); }
-        button { background: var(--primary); color: white; border: none; border-radius: 8px; padding: 10px 16px; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: background 0.2s; display: inline-flex; justify-content: center; align-items: center; gap: 6px; }
-        button:hover { background: var(--primary-hover); }
-        button:disabled { opacity: 0.6; cursor: not-allowed; }
-        
-        .result-box { margin-top: 12px; padding: 14px; background: var(--box-bg); border-radius: 8px; font-size: 13px; max-height: 280px; overflow-y: auto; white-space: pre-wrap; display: none; border: 1px solid var(--border); }
-        table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-        th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
-        th { color: var(--text-muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
-        tr:hover { background: var(--table-hover); }
-        
-        .badge { background: rgba(16, 185, 129, 0.15); color: var(--success); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
-        .badge-warning { background: rgba(245, 158, 11, 0.15); color: var(--warning); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
-        .badge-danger { background: rgba(239, 68, 68, 0.15); color: var(--danger); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
-        .badge-primary { background: rgba(25, 118, 210, 0.15); color: var(--primary); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
-        .badge-purple { background: rgba(139, 92, 246, 0.15); color: var(--purple); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
+        .grid-estoque { display: grid; grid-template-columns: 350px 1fr; gap: 18px; align-items: start; }
+        @media(max-width: 920px) { .grid, .grid-estoque { grid-template-columns: 1fr; } }
+        .card { background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 18px; min-width: 0; }
+        .card-title { font-size: 15px; font-weight: 600; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; color: var(--primary); flex-wrap: wrap; gap: 8px; }
 
-        /* Audio Recorder button */
-        .btn-audio { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .form-row-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+        @media(max-width: 520px) { .form-row-2, .form-row-3 { grid-template-columns: 1fr; } }
+        .field-label { font-size: 11.5px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; display: block; }
+
+        textarea, input[type="text"], input[type="number"], input[type="url"], input[type="file"], select { width: 100%; min-width: 0; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 13.5px; margin-bottom: 10px; outline: none; background: var(--surface); color: var(--text); }
+        textarea:focus, input:focus, select:focus { border-color: var(--primary); }
+        button { background: var(--primary); color: white; border: none; border-radius: 8px; padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer; transition: opacity 0.15s, background 0.15s; display: inline-flex; justify-content: center; align-items: center; gap: 6px; }
+        button:hover { opacity: 0.92; }
+        button:disabled { opacity: 0.55; cursor: not-allowed; }
+        .btn-sm { padding: 5px 9px; font-size: 11.5px; border-radius: 6px; width: auto; }
+        .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+        .btn-outline:hover { background: var(--table-hover); opacity: 1; }
+        .btn-danger-outline { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
+        .btn-danger-outline:hover { background: rgba(239, 68, 68, 0.1); opacity: 1; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+        th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        th { color: var(--text-muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; }
+        tr:hover { background: var(--table-hover); }
+
+        .badge { background: rgba(16, 185, 129, 0.15); color: var(--success); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; display: inline-block; }
+        .badge-warning { background: rgba(245, 158, 11, 0.18); color: var(--warning); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; display: inline-block; }
+        .badge-danger { background: rgba(239, 68, 68, 0.15); color: var(--danger); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; display: inline-block; }
+        .badge-primary { background: var(--primary-light); color: var(--primary); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; display: inline-block; }
+        .badge-purple { background: rgba(139, 92, 246, 0.15); color: var(--purple); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; display: inline-block; }
+
+        .btn-audio { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 7px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; width: auto; }
         .btn-audio.recording { background: var(--danger); color: white; border-color: var(--danger); animation: pulse 1.5s infinite; }
         @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
 
-        /* Unified AI Chat Console (Estilo Gemini) */
-        .ai-chat-container { display: flex; flex-direction: column; height: calc(100vh - 190px); min-height: 520px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
-        .chat-messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
-        
-        .chat-msg { max-width: 85%; padding: 14px 18px; border-radius: 14px; font-size: 13.5px; line-height: 1.5; }
-        .chat-msg.user { align-self: flex-end; background: var(--chat-user-bg); border-bottom-right-radius: 4px; color: var(--text); border: 1px solid var(--border); }
-        .chat-msg.assistant { align-self: flex-start; background: var(--chat-assistant-bg); border-bottom-left-radius: 4px; border: 1px solid var(--border); box-shadow: 0 1px 3px rgba(0,0,0,0.03); width: 100%; max-width: 92%; }
-        
-        .chat-input-bar { padding: 14px 18px; background: var(--surface); border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+        /* Assistente IA com Sidebar de Histórico */
+        .ai-layout { display: grid; grid-template-columns: 260px 1fr; gap: 14px; height: calc(100vh - 180px); min-height: 540px; }
+        @media(max-width: 860px) { .ai-layout { grid-template-columns: 1fr; height: auto; } .chat-sidebar { max-height: 200px; } .ai-chat-container { height: 540px; } }
+        .chat-sidebar { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
+        .chat-sidebar-header { padding: 12px; border-bottom: 1px solid var(--border); display: flex; gap: 6px; }
+        .chat-history-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+        .chat-hist-item { padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: 12.5px; display: flex; justify-content: space-between; align-items: center; gap: 6px; border: 1px solid transparent; transition: background 0.15s; }
+        .chat-hist-item:hover { background: var(--table-hover); }
+        .chat-hist-item.active { background: var(--primary-light); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+        .chat-hist-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+        .chat-hist-del { background: none; border: none; color: var(--text-muted); padding: 2px 5px; font-size: 12px; cursor: pointer; border-radius: 4px; }
+        .chat-hist-del:hover { color: var(--danger); background: rgba(239,68,68,0.1); }
+
+        .ai-chat-container { display: flex; flex-direction: column; height: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+        .chat-topbar { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--box-bg); font-size: 12.5px; }
+        .chat-messages { flex: 1; padding: 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+
+        .chat-msg { max-width: 92%; padding: 14px 18px; border-radius: 14px; font-size: 13.5px; line-height: 1.55; word-wrap: break-word; overflow-wrap: anywhere; }
+        .chat-msg.user { align-self: flex-end; background: var(--chat-user-bg); border-bottom-right-radius: 4px; color: var(--text); border: 1px solid var(--border); max-width: 80%; }
+        .chat-msg.assistant { align-self: flex-start; background: var(--chat-assistant-bg); border-bottom-left-radius: 4px; border: 1px solid var(--border); box-shadow: 0 1px 3px rgba(0,0,0,0.03); width: 100%; }
+        .pre-wrap-box { font-size: 12.5px; font-family: monospace; background: var(--box-bg); padding: 12px; border-radius: 8px; border: 1px solid var(--border); white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; margin-bottom: 12px; }
+
+        .chat-input-bar { padding: 12px 16px; background: var(--surface); border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
         .attachment-pill { display: inline-flex; align-items: center; gap: 8px; background: var(--primary-light); color: var(--primary); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; align-self: flex-start; }
         .attachment-pill .remove-att { cursor: pointer; font-weight: bold; }
-        
-        .input-row { display: flex; gap: 10px; align-items: center; }
-        .input-row textarea { flex: 1; margin-bottom: 0; resize: none; min-height: 44px; max-height: 120px; padding: 10px 14px; border-radius: 22px; font-size: 14px; }
-        .icon-btn { background: var(--surface); border: 1px solid var(--border); color: var(--text); width: 42px; height: 42px; border-radius: 50%; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 18px; transition: all 0.2s; }
+
+        .input-row { display: flex; gap: 8px; align-items: center; }
+        .input-row textarea { flex: 1; margin-bottom: 0; resize: none; min-height: 42px; max-height: 120px; padding: 10px 14px; border-radius: 22px; font-size: 13.5px; }
+        .icon-btn { background: var(--surface); border: 1px solid var(--border); color: var(--text); width: 40px; height: 40px; border-radius: 50%; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 17px; flex-shrink: 0; }
         .icon-btn:hover { background: var(--table-hover); color: var(--primary); }
         .icon-btn.recording { background: var(--danger); color: white; animation: pulse 1.5s infinite; }
-        .send-btn { width: 44px; height: 44px; border-radius: 50%; padding: 0; background: var(--primary); color: white; }
+        .send-btn { width: 42px; height: 42px; border-radius: 50%; padding: 0; background: var(--primary); color: white; flex-shrink: 0; }
 
-        /* Card de Padrão CRUD */
-        .padrao-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 12px; transition: transform 0.15s, box-shadow 0.15s; }
-        .padrao-card:hover { box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
-        .padrao-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-        .padrao-conteudo { font-family: monospace; font-size: 12px; background: var(--box-bg); padding: 10px; border-radius: 6px; white-space: pre-wrap; max-height: 140px; overflow-y: auto; margin-bottom: 10px; color: var(--text); border: 1px solid var(--border); }
+        .padrao-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 12px; }
+        .padrao-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px; }
+        .padrao-conteudo { font-family: monospace; font-size: 12px; background: var(--box-bg); padding: 10px; border-radius: 6px; white-space: pre-wrap; word-wrap: break-word; max-height: 150px; overflow-y: auto; margin-bottom: 10px; color: var(--text); border: 1px solid var(--border); }
         .padrao-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
+        /* Modais Profissionais (substituem prompt/confirm/alert) */
+        .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(3px); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+        .modal-backdrop.open { display: flex; }
+        .modal-box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 50px rgba(0,0,0,0.3); padding: 22px; }
+        .modal-box.modal-lg { max-width: 720px; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+        .modal-header h3 { font-size: 16px; color: var(--primary); }
+        .modal-close { background: none; border: none; color: var(--text-muted); font-size: 18px; cursor: pointer; padding: 4px 8px; }
+        .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+
+        /* Paleta de cores White-Label */
+        .color-swatches { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+        .swatch { width: 28px; height: 28px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: transform 0.15s; }
+        .swatch:hover { transform: scale(1.12); }
+        .swatch.selected { border-color: var(--text); }
+
+        /* Toast Notifications */
+        .toast-container { position: fixed; top: 18px; right: 18px; z-index: 2000; display: flex; flex-direction: column; gap: 8px; max-width: 360px; }
+        .toast { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-left: 4px solid var(--primary); padding: 12px 16px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.18); font-size: 13px; animation: slideIn 0.2s ease; }
+        .toast.success { border-left-color: var(--success); }
+        .toast.warning { border-left-color: var(--warning); }
+        .toast.error { border-left-color: var(--danger); }
+        @keyframes slideIn { from { transform: translateX(30px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
     </style>
 </head>
 <body>
+    <div class="toast-container" id="toastContainer"></div>
+
     <div class="container">
         <header>
             <div class="logo-area">
-                <div class="logo">📐 MarcenariaAssistente ERP</div>
-                <span class="badge">● Online (Render)</span>
+                <img id="headerLogoImg" class="logo-img" alt="Logo">
+                <div class="logo" id="headerBrandName">📐 Marcenaria Pro ERP</div>
+                <span class="badge" id="badgeStatusIa">● IA Pronta</span>
             </div>
             <div class="header-actions">
+                <button class="theme-toggle" onclick="testarConexaoIa(true)" title="Verificar modelos de IA ativos">🔍 Testar IA</button>
                 <button class="theme-toggle" onclick="toggleTheme()" id="btnTheme">🌙 Modo Escuro</button>
             </div>
         </header>
 
         <!-- Navegação Principal -->
         <div class="nav-tabs">
-            <button class="tab-btn active" onclick="switchTab('assistente')">💬 Assistente IA (Gemini)</button>
-            <button class="tab-btn" onclick="switchTab('padroes')">⚙️ Padrões da Marcenaria (ZFit)</button>
-            <button class="tab-btn" onclick="switchTab('dashboard')">📊 Esteira de Produção</button>
-            <button class="tab-btn" onclick="switchTab('estoque')">🪵 Estoque & Catálogo</button>
-            <button class="tab-btn" onclick="switchTab('canais')">📱 Conexões (Telegram, WhatsApp & MCP)</button>
+            <button class="tab-btn active" data-tab="assistente" onclick="switchTab('assistente', this)">💬 Assistente IA</button>
+            <button class="tab-btn" data-tab="dashboard" onclick="switchTab('dashboard', this)">📊 Esteira & Orçamentos</button>
+            <button class="tab-btn" data-tab="estoque" onclick="switchTab('estoque', this)">🪵 Estoque & Catálogo</button>
+            <button class="tab-btn" data-tab="padroes" onclick="switchTab('padroes', this)">⚙️ Padrões Construtivos</button>
+            <button class="tab-btn" data-tab="config" onclick="switchTab('config', this)">🎨 Marca, Oficina & IA</button>
+            <button class="tab-btn" data-tab="canais" onclick="switchTab('canais', this)">📱 Telegram, WhatsApp & MCP</button>
         </div>
 
-        <!-- ABA 1: ASSISTENTE IA UNIFICADO (MINIMALISTA ESTILO GEMINI) -->
+        <!-- ABA 1: ASSISTENTE IA COM HISTÓRICO E CONTEXTO -->
         <div id="tab-assistente" class="tab-content active">
-            <div class="ai-chat-container">
-                <!-- Área de Mensagens / Respostas -->
-                <div class="chat-messages" id="chatStream">
-                    <div class="chat-msg assistant">
-                        <b>👋 Olá, Marceneiro! Eu sou o cérebro da sua marcenaria.</b><br>
-                        Aqui você tem um canal único e direto. Você pode:<br>
-                        • 🎙️ <b>Falar ou digitar um pedido</b>: <i>"Balcão de cozinha 2m x 85cm x 55cm, 2 portas e 3 gavetas, MDF Branco 15mm, 2 dias de diária, cliente Sr. Carlos"</i><br>
-                        • 📎 <b>Anexar foto ou PDF de Nota Fiscal</b> da madeireira para atualizar preços e estoque automaticamente.<br>
-                        • 📎 <b>Anexar PDF ou foto de Projeto Arquitetônico / Planta Baixa</b> para a IA extrair medidas, módulos e gerar o orçamento.<br>
-                        • 💬 <b>Criar ou ditar novos padrões</b>: <i>"Criar padrão Cozinha Freijó: MDF 18mm nas portas e corrediça telescópica 50cm"</i>
+            <div class="ai-layout">
+                <!-- Sidebar de Histórico de Conversas -->
+                <div class="chat-sidebar">
+                    <div class="chat-sidebar-header">
+                        <button onclick="novaConversa()" class="btn-sm" style="flex:1; padding:8px 10px;">➕ Nova Conversa</button>
                     </div>
+                    <div class="chat-history-list" id="chatHistoryList"></div>
                 </div>
 
-                <!-- Barra de Entrada Unificada -->
-                <div class="chat-input-bar">
-                    <!-- Preview de anexo -->
-                    <div id="attachmentPreview" style="display:none;" class="attachment-pill">
-                        <span id="attachmentName">arquivo.pdf</span>
-                        <span class="remove-att" onclick="limparAnexo()">✕</span>
+                <!-- Área Principal do Chat -->
+                <div class="ai-chat-container">
+                    <div class="chat-topbar">
+                        <div>
+                            <b id="chatCurrentTitle">Nova conversa</b>
+                            <span class="badge-primary" style="margin-left:6px;">🧠 Contexto ativo</span>
+                        </div>
+                        <button class="btn-outline btn-sm" onclick="limparConversaAtual()">🧹 Limpar conversa</button>
                     </div>
 
-                    <div class="input-row">
-                        <input type="file" id="chatFileInput" accept="application/pdf,image/*" style="display:none;" onchange="onFileSelected(this)">
-                        <button type="button" class="icon-btn" title="Anexar Nota Fiscal ou Projeto em PDF/Imagem" onclick="document.getElementById('chatFileInput').click()">📎</button>
-                        <button type="button" class="icon-btn" id="btnChatMic" title="Falar via Áudio (Groq Whisper)" onclick="toggleChatAudio()">🎙️</button>
-                        
-                        <textarea id="chatInputText" rows="1" placeholder="Diga o que fabricar, pergunte ou anexe um PDF/foto..." onkeydown="handleChatKeyDown(event)"></textarea>
-                        
-                        <button type="button" class="send-btn" id="btnChatSend" onclick="enviarAssistente()">⚡</button>
+                    <div class="chat-messages" id="chatStream"></div>
+
+                    <div class="chat-input-bar">
+                        <div id="attachmentPreview" style="display:none;" class="attachment-pill">
+                            <span id="attachmentName">arquivo.pdf</span>
+                            <span class="remove-att" onclick="limparAnexo()">✕</span>
+                        </div>
+
+                        <div class="input-row">
+                            <input type="file" id="chatFileInput" accept="application/pdf,image/*,audio/*" style="display:none;" onchange="onFileSelected(this)">
+                            <button type="button" class="icon-btn" title="Anexar Nota Fiscal ou Projeto em PDF/Imagem" onclick="document.getElementById('chatFileInput').click()">📎</button>
+                            <button type="button" class="icon-btn" id="btnChatMic" title="Falar via Áudio (Groq Whisper)" onclick="toggleChatAudio()">🎙️</button>
+                            <textarea id="chatInputText" rows="1" placeholder="Peça um orçamento, faça ajustes ('troca pra MDF 18mm') ou anexe PDF de nota/projeto..." onkeydown="handleChatKeyDown(event)"></textarea>
+                            <button type="button" class="send-btn" id="btnChatSend" onclick="enviarAssistente()">⚡</button>
+                        </div>
+                        <span id="chatStatusHelp" style="font-size:11.5px; color:var(--text-muted); padding-left:8px;"></span>
                     </div>
-                    <span id="chatStatusHelp" style="font-size:11.5px; color:var(--text-muted); padding-left:8px;"></span>
                 </div>
             </div>
         </div>
 
-        <!-- ABA 2: CRUD DE PADRÕES DA MARCENARIA (ESTILO ZFIT) -->
-        <div id="tab-padroes" class="tab-content">
-            <div class="card">
-                <div class="card-title">
-                    <span>⚙️ Padrões Construtivos & Regras de Oficina (Manual ZFit)</span>
-                    <button onclick="abrirModalPadrao()" style="width:auto; padding:6px 14px; font-size:12px; background:var(--primary);">➕ Novo Padrão</button>
-                </div>
-                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
-                    Crie, edite e gerencie os padrões técnicos que a IA utiliza para calcular os orçamentos, escolher espessuras de chapas, marcas de dobradiças e folgas de montagem.
-                </p>
-
-                <!-- Formulário de Criação / Edição -->
-                <div id="formPadraoContainer" style="display:none; background:var(--box-bg); padding:16px; border-radius:10px; border:1px solid var(--border); margin-bottom:16px;">
-                    <h4 id="formPadraoTitulo" style="color:var(--primary); margin-bottom:12px;">➕ Cadastrar Novo Padrão</h4>
-                    <input type="hidden" id="editPadraoId">
-                    
-                    <div class="grid">
-                        <div>
-                            <label style="font-size:12px; font-weight:600; color:var(--text-muted);">Nome do Padrão:</label>
-                            <input type="text" id="padraoInputTitulo" placeholder="Ex: Padrão Cozinha Gourmet & Freijó">
-                        </div>
-                        <div>
-                            <label style="font-size:12px; font-weight:600; color:var(--text-muted);">Categoria:</label>
-                            <select id="padraoInputCategoria">
-                                <option value="geral">Geral / Oficina</option>
-                                <option value="cozinha">Cozinhas & Gourmet</option>
-                                <option value="dormitorio">Dormitórios & Roupeiros</option>
-                                <option value="comercial">Comercial / Escritório</option>
-                                <option value="acabamento">Acabamentos Especiais</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                        <label style="font-size:12px; font-weight:600; color:var(--text-muted);">Diretrizes Técnicas (Regras, espessuras, ferragens):</label>
-                        <div style="display:flex; gap:6px;">
-                            <button type="button" class="btn-audio" id="btnMicPadrao" onclick="toggleAudioPadrao()">🎙️ Falar Padrão (Groq)</button>
-                        </div>
-                    </div>
-
-                    <textarea id="padraoInputConteudo" rows="6" placeholder="Descreva como o Daniel monta este tipo de móvel (espessura caixaria, frentes, dobradiças com amortecedor, corrediças, etc.)..."></textarea>
-
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
-                        <label style="font-size:13px; display:flex; align-items:center; gap:6px; cursor:pointer;">
-                            <input type="checkbox" id="padraoInputAtivo" checked style="width:auto; margin-bottom:0;">
-                            <b>Ativo (usar automaticamente nas cotações da IA)</b>
-                        </label>
-                        <div style="display:flex; gap:8px;">
-                            <button type="button" onclick="fecharModalPadrao()" style="background:none; border:1px solid var(--border); color:var(--text); width:auto;">Cancelar</button>
-                            <button type="button" onclick="salvarPadraoCrud()" style="width:auto; background:var(--success);">💾 Salvar Padrão</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Lista de Padrões Cadastrados -->
-                <div id="listaPadroesContainer">
-                    <p style="text-align:center; color:var(--text-muted); padding:20px;">Carregando padrões da oficina...</p>
-                </div>
-            </div>
-        </div>
-
-        <!-- ABA 3: ESTEIRA DE PRODUÇÃO & DASHBOARD -->
+        <!-- ABA 2: ESTEIRA DE PRODUÇÃO & ORÇAMENTOS -->
         <div id="tab-dashboard" class="tab-content">
             <div class="stats-grid">
                 <div class="stat-card">
-                    <div class="stat-label">Total de Projetos</div>
+                    <div class="stat-label">Total de Orçamentos</div>
                     <div class="stat-value" id="dashTotalOrcamentos">0</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-label">Faturamento Total</div>
+                    <div class="stat-label">Faturamento Estimado</div>
                     <div class="stat-value" id="dashFaturamento">R$ 0,00</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-label">Lucro Líquido Real (30%)</div>
+                    <div class="stat-label">Lucro Líquido Previsto</div>
                     <div class="stat-value" style="color:var(--success);" id="dashLucro">R$ 0,00</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-label">Materiais em Alerta</div>
+                    <div class="stat-label">Insumos em Alerta / Zerados</div>
                     <div class="stat-value" style="color:var(--danger);" id="dashAlertasEstoque">0</div>
                 </div>
             </div>
 
             <div class="card">
                 <div class="card-title">
-                    <span>🗂️ Esteira de Produção & Status dos Orçamentos</span>
-                    <button onclick="carregarDashboard()" style="width:auto; padding:6px 14px; font-size:12px; background:var(--primary);">Atualizar</button>
+                    <span>🗂️ Esteira de Produção, Aprovação & Custos Internos</span>
+                    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                        <input type="text" id="buscaOrcamentos" placeholder="🔍 Filtrar por cliente, nº ou status..." oninput="renderizarTabelaOrcamentos()" style="width:240px; margin:0; padding:6px 10px; font-size:12.5px;">
+                        <button onclick="carregarDashboard()" class="btn-sm">🔄 Atualizar</button>
+                    </div>
                 </div>
                 <div style="overflow-x:auto;">
                     <table id="tabelaUltimosOrcamentos">
                         <thead>
-                            <tr><th>#</th><th>Cliente</th><th>Data</th><th>Valor</th><th>Status Atual</th><th>Mudar Status</th><th>Ações Rápidas</th></tr>
+                            <tr><th>#</th><th>Cliente / Ambiente</th><th>Data</th><th>Valor Cliente</th><th>Status Atual</th><th>Etapa / Aprovação</th><th>Ações & Documentos</th></tr>
                         </thead>
                         <tbody>
                             <tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Carregando esteira...</td></tr>
@@ -287,51 +276,77 @@
             </div>
         </div>
 
-        <!-- ABA 4: GESTÃO DE ESTOQUE & INSUMOS -->
+        <!-- ABA 3: ESTOQUE & CATÁLOGO (CRUD COMPLETO) -->
         <div id="tab-estoque" class="tab-content">
-            <div class="grid">
-                <!-- Cadastro Rápido de Estoque -->
-                <div class="card">
-                    <div class="card-title"><span>➕ Cadastrar / Ajustar Estoque</span></div>
-                    <input type="text" id="insumoNome" placeholder="Nome do Insumo (Ex: MDF Branco TX 15mm 2,75x1,85)">
-                    <div style="display:flex; gap:8px;">
-                        <select id="insumoCategoria">
-                            <option value="chapa">Chapa (MDF/MDP)</option>
-                            <option value="fundo">Fundo (MDF 3 a 6mm)</option>
-                            <option value="fita">Fita de borda</option>
-                            <option value="dobradica">Dobradiça</option>
-                            <option value="corredica">Corrediça</option>
-                            <option value="puxador">Puxador</option>
-                            <option value="outros">Outros</option>
-                        </select>
-                        <select id="insumoUnidade">
-                            <option value="chapa">Chapa</option>
-                            <option value="metro">Metro linear</option>
-                            <option value="un">Unidade</option>
-                            <option value="par">Par</option>
-                        </select>
-                    </div>
-                    <div style="display:flex; gap:8px;">
-                        <input type="number" id="insumoPreco" step="0.01" placeholder="Preço Custo (R$)">
-                        <input type="number" id="insumoQtdEstoque" step="0.1" placeholder="Qtd Estoque">
-                        <input type="number" id="insumoMinimo" step="0.1" placeholder="Estoque Mínimo">
-                    </div>
-                    <button onclick="cadastrarInsumoManual()">💾 Salvar Insumo</button>
-                </div>
-
-                <!-- Tabela de Níveis de Estoque -->
+            <div class="grid-estoque">
                 <div class="card">
                     <div class="card-title">
-                        <span>🪵 Níveis de Estoque na Oficina</span>
-                        <button onclick="carregarInsumos()" style="width:auto; padding:6px 14px; font-size:12px; background:var(--primary);">Atualizar</button>
+                        <span id="tituloFormInsumo">➕ Cadastrar / Editar Insumo</span>
+                        <button type="button" class="btn-outline btn-sm" id="btnCancelarEdicaoInsumo" style="display:none;" onclick="limparFormInsumo()">Limpar</button>
                     </div>
-                    <div style="overflow-x:auto; max-height: 440px;">
+                    <input type="hidden" id="insumoEditId">
+
+                    <label class="field-label">Descrição do Material / Ferragem:</label>
+                    <input type="text" id="insumoNome" placeholder="Ex: MDF Branco TX 15mm 2,75x1,85">
+
+                    <div class="form-row-2">
+                        <div>
+                            <label class="field-label">Categoria:</label>
+                            <select id="insumoCategoria">
+                                <option value="chapa">Chapa (MDF/MDP)</option>
+                                <option value="fundo">Fundo (MDF 6mm)</option>
+                                <option value="fita">Fita de borda</option>
+                                <option value="dobradica">Dobradiça</option>
+                                <option value="corredica">Corrediça</option>
+                                <option value="puxador">Puxador</option>
+                                <option value="outros">Outros</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="field-label">Unidade:</label>
+                            <select id="insumoUnidade">
+                                <option value="chapa">Chapa</option>
+                                <option value="metro">Metro linear</option>
+                                <option value="un">Unidade (un)</option>
+                                <option value="par">Par</option>
+                                <option value="rolo">Rolo</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-row-3">
+                        <div>
+                            <label class="field-label">Custo (R$):</label>
+                            <input type="number" id="insumoPreco" step="0.01" min="0" placeholder="285.00">
+                        </div>
+                        <div>
+                            <label class="field-label">Estoque Atual:</label>
+                            <input type="number" id="insumoQtdEstoque" step="0.1" min="0" placeholder="10">
+                        </div>
+                        <div>
+                            <label class="field-label">Est. Mínimo:</label>
+                            <input type="number" id="insumoMinimo" step="0.1" min="0" placeholder="3">
+                        </div>
+                    </div>
+
+                    <button onclick="salvarInsumoCrud()" id="btnSalvarInsumo" style="width:100%; margin-top:4px;">💾 Salvar no Catálogo & Estoque</button>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">
+                        <span>🪵 Catálogo de Preços & Saldo de Estoque</span>
+                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                            <input type="text" id="buscaInsumos" placeholder="🔍 Filtrar material ou categoria..." oninput="renderizarTabelaInsumos()" style="width:220px; margin:0; padding:6px 10px; font-size:12.5px;">
+                            <button onclick="carregarInsumos()" class="btn-sm">🔄 Atualizar</button>
+                        </div>
+                    </div>
+                    <div style="overflow-x:auto;">
                         <table id="tabelaInsumos">
                             <thead>
-                                <tr><th>Insumo</th><th>Cat.</th><th>Preço</th><th>Estoque</th><th>Mínimo</th><th>Status</th></tr>
+                                <tr><th>Insumo</th><th>Cat.</th><th>Custo Unit.</th><th>Saldo Atual</th><th>Mínimo</th><th>Status</th><th>Ações</th></tr>
                             </thead>
                             <tbody>
-                                <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Carregando estoque...</td></tr>
+                                <tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Carregando estoque...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -339,40 +354,232 @@
             </div>
         </div>
 
-        <!-- ABA 5: CANAIS & CONEXÕES (TELEGRAM, WHATSAPP & MCP) -->
+        <!-- ABA 4: PADRÕES CONSTRUTIVOS DA MARCENARIA (CRUD) -->
+        <div id="tab-padroes" class="tab-content">
+            <div class="card">
+                <div class="card-title">
+                    <span>⚙️ Padrões Construtivos & Regras da Marcenaria</span>
+                    <button onclick="abrirModalPadrao()" class="btn-sm" style="padding:7px 14px;">➕ Novo Padrão</button>
+                </div>
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+                    Todos os padrões marcados como <b>ATIVO</b> são consultados pela IA antes de calcular qualquer orçamento ou interpretar plantas de arquitetura.
+                </p>
+
+                <div id="formPadraoContainer" style="display:none; background:var(--box-bg); padding:16px; border-radius:10px; border:1px solid var(--border); margin-bottom:16px;">
+                    <h4 id="formPadraoTitulo" style="color:var(--primary); margin-bottom:12px;">➕ Cadastrar Novo Padrão</h4>
+                    <input type="hidden" id="editPadraoId">
+
+                    <div class="form-row-2">
+                        <div>
+                            <label class="field-label">Título do Padrão:</label>
+                            <input type="text" id="padraoInputTitulo" placeholder="Ex: Padrão Cozinha Gourmet Freijó">
+                        </div>
+                        <div>
+                            <label class="field-label">Categoria:</label>
+                            <select id="padraoInputCategoria">
+                                <option value="geral">Geral / Oficina</option>
+                                <option value="cozinha">Cozinhas & Gourmet</option>
+                                <option value="dormitorio">Dormitórios & Roupeiros</option>
+                                <option value="comercial">Comercial / Escritório</option>
+                                <option value="acabamento">Acabamentos & Ferragens</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; flex-wrap:wrap; gap:6px;">
+                        <label class="field-label" style="margin:0;">Regras Construtivas (cole o texto ou dite por voz):</label>
+                        <button type="button" class="btn-audio" id="btnMicPadrao" onclick="toggleAudioPadrao()">🎙️ Ditar por Voz</button>
+                    </div>
+
+                    <textarea id="padraoInputConteudo" rows="6" placeholder="Ex: Caixaria MDF 15mm Branco TX, frentes MDF 18mm, dobradiças 35mm com amortecedor, corrediça telescópica reforçada 45cm..."></textarea>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; flex-wrap:wrap; gap:10px;">
+                        <label style="font-size:13px; display:flex; align-items:center; gap:6px; cursor:pointer;">
+                            <input type="checkbox" id="padraoInputAtivo" checked style="width:auto; margin:0;">
+                            <b>Ativo (incluir no contexto da IA)</b>
+                        </label>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" class="btn-outline btn-sm" onclick="fecharModalPadrao()">Cancelar</button>
+                            <button type="button" class="btn-sm" style="background:var(--success); padding:8px 16px;" onclick="salvarPadraoCrud()">💾 Salvar Padrão</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="listaPadroesContainer">
+                    <p style="text-align:center; color:var(--text-muted); padding:20px;">Carregando padrões da oficina...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ABA 5: PERSONALIZAÇÃO WHITE-LABEL, PARÂMETROS, PLANO DE CORTE & IA -->
+        <div id="tab-config" class="tab-content">
+            <div class="grid">
+                <div class="card">
+                    <div class="card-title"><span>🎨 Marca (White-Label) & Precificação da Oficina</span></div>
+                    <div class="form-row-2">
+                        <div>
+                            <label class="field-label">Nome da Marcenaria (cabeçalho e PDFs):</label>
+                            <input type="text" id="cfgNome" placeholder="Sua Marcenaria Sob Medida">
+                        </div>
+                        <div>
+                            <label class="field-label">Contato / WhatsApp (exibido no PDF):</label>
+                            <input type="text" id="cfgContato" placeholder="(47) 99999-0000">
+                        </div>
+                    </div>
+
+                    <label class="field-label">URL da Logo da Marcenaria (PNG/JPG — aparece no sistema e nos PDFs):</label>
+                    <input type="url" id="cfgLogoUrl" placeholder="https://seusite.com/logo.png">
+
+                    <label class="field-label">Cor Principal da Marca (aplica no painel e nos PDFs do cliente):</label>
+                    <div class="color-swatches">
+                        <input type="color" id="cfgCorPrimaria" value="#1976D2" oninput="aplicarCorMarca(this.value)" style="width:44px; height:34px; padding:2px; margin:0; cursor:pointer;">
+                        <div class="swatch" style="background:#1976D2" onclick="selecionarCor('#1976D2')" title="Azul Profissional"></div>
+                        <div class="swatch" style="background:#0F766E" onclick="selecionarCor('#0F766E')" title="Verde Esmeralda"></div>
+                        <div class="swatch" style="background:#B45309" onclick="selecionarCor('#B45309')" title="Âmbar Madeira"></div>
+                        <div class="swatch" style="background:#5D4037" onclick="selecionarCor('#5D4037')" title="Nogueira"></div>
+                        <div class="swatch" style="background:#334155" onclick="selecionarCor('#334155')" title="Grafite Executivo"></div>
+                        <div class="swatch" style="background:#7C3AED" onclick="selecionarCor('#7C3AED')" title="Roxo Moderno"></div>
+                    </div>
+
+                    <div class="form-row-3">
+                        <div>
+                            <label class="field-label">Diária Oficina (R$):</label>
+                            <input type="number" id="cfgDiaria" step="10" value="400">
+                        </div>
+                        <div>
+                            <label class="field-label">Margem Líquida (%):</label>
+                            <input type="number" id="cfgMargem" step="1" value="30">
+                        </div>
+                        <div>
+                            <label class="field-label">Taxas/Imposto (%):</label>
+                            <input type="number" id="cfgTaxas" step="0.5" value="5">
+                        </div>
+                    </div>
+                    <div class="form-row-3">
+                        <div>
+                            <label class="field-label">Aproveit. Chapa (%):</label>
+                            <input type="number" id="cfgAproveitamento" step="1" value="80">
+                        </div>
+                        <div>
+                            <label class="field-label">Perda de Fita (%):</label>
+                            <input type="number" id="cfgPerdaFita" step="1" value="10">
+                        </div>
+                        <div>
+                            <label class="field-label">Prazo Padrão (dias):</label>
+                            <input type="number" id="cfgPrazo" step="1" value="20">
+                        </div>
+                    </div>
+                    <label class="field-label">Condições de Pagamento (exibidas no PDF do cliente):</label>
+                    <input type="text" id="cfgPagamento" placeholder="50% de entrada no fechamento e 50% na entrega/instalação.">
+                    <button onclick="salvarConfigOficina()" style="width:100%;">💾 Salvar Identidade Visual & Parâmetros</button>
+                </div>
+
+                <div>
+                    <div class="card">
+                        <div class="card-title">
+                            <span>🤖 Descoberta Dinâmica de Modelos IA</span>
+                            <button onclick="testarConexaoIa(false)" class="btn-sm" id="btnTestarIa">🔍 Testar Conexão IA</button>
+                        </div>
+                        <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:10px;">
+                            Descobre automaticamente os modelos Flash ativos na chave Google AI e os modelos de texto/áudio ativos no Groq, com cache e fallback.
+                        </p>
+                        <div id="boxStatusIa" class="pre-wrap-box" style="margin-bottom:0;">Clique em "Testar Conexão IA" para verificar os modelos disponíveis.</div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-title"><span>📐 Simulador Rápido de Chapa MDF (2,75 × 1,85m)</span></div>
+                        <div class="form-row-3">
+                            <div><label class="field-label">Largura (cm):</label><input type="number" id="simLarg" value="200" oninput="simularChapa()"></div>
+                            <div><label class="field-label">Altura (cm):</label><input type="number" id="simAlt" value="85" oninput="simularChapa()"></div>
+                            <div><label class="field-label">Profund. (cm):</label><input type="number" id="simProf" value="55" oninput="simularChapa()"></div>
+                        </div>
+                        <div class="form-row-3">
+                            <div><label class="field-label">Portas:</label><input type="number" id="simPortas" value="2" oninput="simularChapa()"></div>
+                            <div><label class="field-label">Gavetas:</label><input type="number" id="simGavetas" value="3" oninput="simularChapa()"></div>
+                            <div><label class="field-label">Prateleiras:</label><input type="number" id="simPrat" value="1" oninput="simularChapa()"></div>
+                        </div>
+                        <div id="simResultado" class="pre-wrap-box" style="margin-bottom:0;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ABA 6: CANAIS & CONEXÕES -->
         <div id="tab-canais" class="tab-content">
             <div class="grid">
                 <div class="card">
                     <div class="card-title"><span>🤖 Telegram Bot</span></div>
-                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">Seu bot está online com Webhook ativo e escuta comandos em tempo real.</p>
-                    <div style="background:var(--box-bg); padding:12px; border-radius:8px; margin-bottom:12px; font-size:13px; border:1px solid var(--border);">
-                        <b>Bot no Telegram:</b> <a href="https://t.me/MarcenariaAssistentbot" target="_blank" style="color:var(--primary); font-weight:600;">@MarcenariaAssistentbot</a><br>
-                        <b>Status:</b> <span class="badge">Operacional</span>
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">Envie áudios, textos, fotos/PDFs de notas fiscais ou projetos arquitetônicos direto pelo Telegram. Os botões de ação permanecem ativos para emitir PDF, Ficha OS, Lista da Madeireira e Aprovar.</p>
+                    <div style="background:var(--box-bg); padding:12px; border-radius:8px; font-size:13px; border:1px solid var(--border);">
+                        <b>Bot:</b> <a href="https://t.me/MarcenariaAssistentbot" target="_blank" style="color:var(--primary); font-weight:600;">@MarcenariaAssistentbot</a><br>
+                        <b>Status:</b> <span class="badge">Ativo</span>
                     </div>
-                    <p style="font-size:12px; color:var(--text-muted);">Envie áudios com pedidos ou fotos de notas fiscais pelo chat a qualquer momento.</p>
                 </div>
 
                 <div class="card">
                     <div class="card-title"><span>💬 Conectar WhatsApp (Evolution API)</span></div>
                     <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">Endpoint unificado para webhook de mensageria:</p>
-                    <div style="background:var(--box-bg); padding:12px; border-radius:8px; margin-bottom:12px; font-size:13px; border:1px solid var(--border);">
+                    <div style="background:var(--box-bg); padding:12px; border-radius:8px; font-size:13px; border:1px solid var(--border);">
                         <b>URL do Webhook:</b><br>
-                        <code style="word-break:break-all; color:var(--primary);">https://marcenariaassistente.onrender.com/webhook/whatsapp</code>
+                        <code style="word-break:break-all; color:var(--primary);" id="webhookUrlPreview">/webhook/whatsapp</code>
                     </div>
-                    <p style="font-size:12px; color:var(--text-muted);">Conecte seu WhatsApp via Evolution API para receber áudios e pedidos direto no WhatsApp do marceneiro!</p>
                 </div>
             </div>
 
             <div class="card">
-                <div class="card-title"><span>⚡ Conectar Agentes IA (MCP Server)</span></div>
-                <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">Compatível com Claude Desktop, ChatGPT e Antigravity para controle por linguagem natural:</p>
-                <div style="background:var(--box-bg); padding:12px; border-radius:8px; font-size:12.5px; font-family:monospace; border:1px solid var(--border);">
-                    URL: https://marcenariaassistente.onrender.com/mcp<br>
-                    Header: Authorization: Bearer SEU_MCP_API_KEY
-                </div>
+                <div class="card-title"><span>⚡ Servidor MCP (Model Context Protocol)</span></div>
+                <p style="font-size:13px; color:var(--text-muted); margin-bottom:10px;">Conecte agentes de IA externos (Claude Desktop, ChatGPT, Antigravity) diretamente ao seu ERP:</p>
+                <div class="pre-wrap-box" style="margin-bottom:0;" id="mcpSnippet"></div>
             </div>
         </div>
+    </div>
 
+    <!-- MODAL 1: AJUSTE DE ESTOQUE (Entrada / Saída) -->
+    <div class="modal-backdrop" id="modalAjusteEstoque">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="modalAjusteTitulo">Ajustar Saldo de Estoque</h3>
+                <button class="modal-close" onclick="fecharModal('modalAjusteEstoque')">✕</button>
+            </div>
+            <input type="hidden" id="ajusteInsumoId">
+            <input type="hidden" id="ajusteTipo">
+            <p id="ajusteInsumoNome" style="font-size:13.5px; margin-bottom:12px; color:var(--text-muted);"></p>
+            <label class="field-label">Quantidade:</label>
+            <input type="number" id="ajusteQtd" step="0.1" min="0.1" value="1">
+            <label class="field-label">Motivo / Observação (opcional):</label>
+            <input type="text" id="ajusteMotivo" placeholder="Ex: Compra avulsa / Retirada para bancada">
+            <div class="modal-footer">
+                <button class="btn-outline btn-sm" onclick="fecharModal('modalAjusteEstoque')">Cancelar</button>
+                <button class="btn-sm" style="padding:8px 18px;" onclick="confirmarAjusteEstoque()">✅ Confirmar Movimentação</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: CONFIRMAÇÃO GENÉRICA (Exclusões) -->
+    <div class="modal-backdrop" id="modalConfirmar">
+        <div class="modal-box" style="max-width:420px;">
+            <div class="modal-header">
+                <h3 id="modalConfirmTitulo">Confirmar ação</h3>
+                <button class="modal-close" onclick="fecharModal('modalConfirmar')">✕</button>
+            </div>
+            <p id="modalConfirmMsg" style="font-size:13.5px; color:var(--text);"></p>
+            <div class="modal-footer">
+                <button class="btn-outline btn-sm" onclick="fecharModal('modalConfirmar')">Cancelar</button>
+                <button class="btn-sm" id="modalConfirmBtn" style="background:var(--danger); padding:8px 18px;">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: RASCUNHO INTERNO / CUSTOS & MARGEM DO MARCENEIRO -->
+    <div class="modal-backdrop" id="modalCustosOrcamento">
+        <div class="modal-box modal-lg">
+            <div class="modal-header">
+                <h3 id="modalCustosTitulo">🧾 Rascunho Interno — Custos & Margem</h3>
+                <button class="modal-close" onclick="fecharModal('modalCustosOrcamento')">✕</button>
+            </div>
+            <div id="modalCustosBody"></div>
+            <div class="modal-footer" id="modalCustosFooter"></div>
+        </div>
     </div>
 
     <script>
@@ -381,8 +588,53 @@
         let mediaRecorder = null;
         let audioChunks = [];
         let padroesCarregados = [];
+        let insumosCarregados = [];
+        let orcamentosCarregados = [];
+        let confirmCallback = null;
 
-        // Tema Claro / Escuro
+        // ================= TOAST & MODAIS =================
+        function showToast(msg, tipo = 'success') {
+            const container = document.getElementById('toastContainer');
+            const div = document.createElement('div');
+            div.className = `toast ${tipo}`;
+            div.innerText = msg;
+            container.appendChild(div);
+            setTimeout(() => { div.style.opacity = '0'; setTimeout(() => div.remove(), 250); }, 4000);
+        }
+
+        function abrirModal(id) { document.getElementById(id).classList.add('open'); }
+        function fecharModal(id) { document.getElementById(id).classList.remove('open'); }
+
+        function pedirConfirmacao(titulo, msg, onConfirm) {
+            document.getElementById('modalConfirmTitulo').innerText = titulo;
+            document.getElementById('modalConfirmMsg').innerText = msg;
+            confirmCallback = onConfirm;
+            document.getElementById('modalConfirmBtn').onclick = async () => {
+                fecharModal('modalConfirmar');
+                if(confirmCallback) await confirmCallback();
+            };
+            abrirModal('modalConfirmar');
+        }
+
+        // ================= TEMA & IDENTIDADE VISUAL WHITE-LABEL =================
+        function aplicarCorMarca(hex) {
+            if(!hex || !hex.startsWith('#')) return;
+            document.documentElement.style.setProperty('--primary', hex);
+            document.documentElement.style.setProperty('--primary-hover', hex);
+            // converte hex para rgba leve
+            const r = parseInt(hex.slice(1,3), 16), g = parseInt(hex.slice(3,5), 16), b = parseInt(hex.slice(5,7), 16);
+            if(!isNaN(r)) {
+                document.documentElement.style.setProperty('--primary-light', `rgba(${r}, ${g}, ${b}, 0.15)`);
+                document.documentElement.style.setProperty('--chat-user-bg', `rgba(${r}, ${g}, ${b}, 0.16)`);
+            }
+            document.querySelectorAll('.swatch').forEach(s => s.classList.toggle('selected', s.style.backgroundColor === hex));
+        }
+
+        function selecionarCor(hex) {
+            document.getElementById('cfgCorPrimaria').value = hex;
+            aplicarCorMarca(hex);
+        }
+
         function initTheme() {
             const saved = localStorage.getItem('theme');
             if(saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
@@ -396,18 +648,179 @@
             document.getElementById('btnTheme').innerText = isDark ? '☀️ Modo Claro' : '🌙 Modo Escuro';
         }
 
-        // Navegação de Abas
-        function switchTab(tab) {
+        function switchTab(tab, btnEl) {
             document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
             document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-            event.target.classList.add('active');
+            const targetBtn = btnEl || document.querySelector(`.tab-btn[data-tab="${tab}"]`);
+            if(targetBtn) targetBtn.classList.add('active');
             document.getElementById('tab-' + tab).classList.add('active');
             if(tab === 'dashboard') carregarDashboard();
             if(tab === 'estoque') carregarInsumos();
             if(tab === 'padroes') carregarPadroesCrud();
+            if(tab === 'config') { carregarConfigOficina(); simularChapa(); }
         }
 
-        // Anexos no Chat
+        // ================= HISTÓRICO DE CONVERSAS & CONTEXTO =================
+        const STORAGE_KEY_CHATS = 'marcenaria_erp_chats_v1';
+        let conversas = [];
+        let conversaAtivaId = null;
+
+        function carregarConversasStorage() {
+            try { conversas = JSON.parse(localStorage.getItem(STORAGE_KEY_CHATS) || '[]'); } catch { conversas = []; }
+            if(!Array.isArray(conversas) || conversas.length === 0) {
+                novaConversa(false);
+            } else {
+                conversaAtivaId = conversas[0].id;
+                renderizarSidebarConversas();
+                renderizarMensagensConversa();
+            }
+        }
+
+        function salvarConversasStorage() {
+            // mantém no máximo 25 conversas recentes
+            if(conversas.length > 25) conversas = conversas.slice(0, 25);
+            localStorage.setItem(STORAGE_KEY_CHATS, JSON.stringify(conversas));
+        }
+
+        function obterConversaAtiva() {
+            return conversas.find(c => c.id === conversaAtivaId) || conversas[0];
+        }
+
+        function novaConversa(render = true) {
+            const id = 'chat_' + Date.now();
+            const conv = { id, titulo: 'Nova conversa', criadaEm: new Date().toISOString(), mensagens: [] };
+            conversas.unshift(conv);
+            conversaAtivaId = id;
+            salvarConversasStorage();
+            if(render) {
+                renderizarSidebarConversas();
+                renderizarMensagensConversa();
+            }
+        }
+
+        function selecionarConversa(id) {
+            conversaAtivaId = id;
+            renderizarSidebarConversas();
+            renderizarMensagensConversa();
+        }
+
+        function excluirConversa(id, ev) {
+            ev.stopPropagation();
+            conversas = conversas.filter(c => c.id !== id);
+            if(conversas.length === 0) novaConversa(false);
+            if(conversaAtivaId === id) conversaAtivaId = conversas[0].id;
+            salvarConversasStorage();
+            renderizarSidebarConversas();
+            renderizarMensagensConversa();
+        }
+
+        function limparConversaAtual() {
+            const c = obterConversaAtiva();
+            if(!c) return;
+            c.mensagens = [];
+            c.titulo = 'Nova conversa';
+            salvarConversasStorage();
+            renderizarSidebarConversas();
+            renderizarMensagensConversa();
+            showToast('Conversa limpa!', 'success');
+        }
+
+        function renderizarSidebarConversas() {
+            const list = document.getElementById('chatHistoryList');
+            list.innerHTML = conversas.map(c => `
+                <div class="chat-hist-item ${c.id === conversaAtivaId ? 'active' : ''}" onclick="selecionarConversa('${c.id}')">
+                    <span class="chat-hist-title" title="${c.titulo}">💬 ${c.titulo}</span>
+                    <button class="chat-hist-del" title="Excluir conversa" onclick="excluirConversa('${c.id}', event)">✕</button>
+                </div>
+            `).join('');
+            const ativa = obterConversaAtiva();
+            document.getElementById('chatCurrentTitle').innerText = ativa ? ativa.titulo : 'Nova conversa';
+        }
+
+        function renderizarMensagensConversa() {
+            const stream = document.getElementById('chatStream');
+            const ativa = obterConversaAtiva();
+            const nomeMarca = document.getElementById('headerBrandName').innerText.replace('📐 ', '') || 'sua marcenaria';
+            stream.innerHTML = `
+                <div class="chat-msg assistant">
+                    <b>👋 Assistente de Orçamentos e Produção — ${nomeMarca}</b><br>
+                    Envie tudo em um único lugar (com memória de contexto na conversa):<br>
+                    • 🎙️ <b>Pedido de orçamento (texto ou voz)</b>: <i>"Balcão de cozinha 2m x 85cm x 55cm, 2 portas e 3 gavetas, MDF Branco 15mm, 2 dias, cliente Sr. Carlos"</i><br>
+                    • 🔄 <b>Ajustes na sequência</b>: <i>"Agora muda para MDF 18mm e aumenta para 3 dias de mão de obra"</i><br>
+                    • 📎 <b>Nota Fiscal (PDF ou Foto)</b>: atualiza preços de custo e registra <b>entrada automática</b> no estoque.<br>
+                    • 📎 <b>Projeto de Arquitetura / Planta (PDF ou Foto)</b>: extrai módulos e cotas para confirmação antes de gerar o orçamento.<br>
+                    • ⚙️ <b>Nova regra construtiva</b>: <i>"Criar padrão Cozinha Freijó: frentes em MDF 18mm Freijó e fundo 6mm branco"</i>
+                </div>
+            `;
+            if(ativa && ativa.mensagens.length > 0) {
+                ativa.mensagens.forEach(m => {
+                    const div = document.createElement('div');
+                    div.className = `chat-msg ${m.role}`;
+                    div.innerHTML = m.html;
+                    stream.appendChild(div);
+                });
+            }
+            stream.scrollTop = stream.scrollHeight;
+        }
+
+        function adicionarMensagemHistorico(role, textoPuro, html) {
+            const ativa = obterConversaAtiva();
+            if(!ativa) return;
+            if(role === 'user' && ativa.mensagens.length === 0 && textoPuro) {
+                ativa.titulo = textoPuro.length > 34 ? textoPuro.slice(0, 34) + '…' : textoPuro;
+            }
+            ativa.mensagens.push({ role, texto: textoPuro, html });
+            salvarConversasStorage();
+            renderizarSidebarConversas();
+        }
+
+        function montarHistoricoContexto() {
+            const ativa = obterConversaAtiva();
+            if(!ativa || ativa.mensagens.length === 0) return '';
+            return ativa.mensagens.slice(-8)
+                .map(m => `${m.role === 'user' ? 'Marceneiro' : 'Assistente'}: ${(m.texto || '').slice(0, 450)}`)
+                .join('\n');
+        }
+
+        // ================= DIAGNÓSTICO IA =================
+        async function testarConexaoIa(abrirAba) {
+            if(abrirAba) switchTab('config');
+            const box = document.getElementById('boxStatusIa');
+            const badge = document.getElementById('badgeStatusIa');
+            const btn = document.getElementById('btnTestarIa');
+            if(btn) { btn.disabled = true; btn.innerText = '⏳ Testando...'; }
+            if(box) box.innerText = 'Consultando modelos ativos na chave...';
+
+            try {
+                const res = await fetch('/api/web/ia/status');
+                const d = await res.json();
+                if(d.geminiOk) {
+                    badge.className = 'badge';
+                    badge.innerText = `● IA Ativa (${d.modeloAtivo})`;
+                } else if(d.groqOk) {
+                    badge.className = 'badge-warning';
+                    badge.innerText = '● Groq Ativo (Gemini c/ alerta)';
+                } else {
+                    badge.className = 'badge-danger';
+                    badge.innerText = '● IA Indisponível';
+                }
+
+                if(box) {
+                    box.innerText =
+                        `✅ Gemini Visão/Multimodal: ${d.geminiOk ? 'CONECTADO' : 'FALHOU'}\n` +
+                        `🎯 Modelo Flash Ativo (cache 1h): ${d.modeloAtivo || 'nenhum'}\n` +
+                        `📋 Modelos Flash Descobertos (${(d.modelosFlash || []).length}): ${(d.modelosFlash || []).join(', ') || '-'}\n` +
+                        `⚡ Groq Turbo (Áudio + Texto): ${d.groqOk ? 'CONECTADO' : 'NÃO CONFIGURADO'}` +
+                        (d.erroGemini ? `\n⚠️ Detalhe técnico Gemini: ${d.erroGemini}` : '');
+                }
+            } catch(e) {
+                if(box) box.innerText = 'Erro ao testar conexão IA: ' + e;
+            } finally {
+                if(btn) { btn.disabled = false; btn.innerText = '🔍 Testar Conexão IA'; }
+            }
+        }
+
+        // ================= CHAT ASSISTENTE IA =================
         function onFileSelected(input) {
             if(input.files && input.files.length > 0) {
                 arquivoAnexoSelecionado = input.files[0];
@@ -420,7 +833,6 @@
             document.getElementById('chatFileInput').value = '';
             document.getElementById('attachmentPreview').style.display = 'none';
         }
-
         function handleChatKeyDown(e) {
             if(e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
@@ -428,7 +840,6 @@
             }
         }
 
-        // Gravação de Áudio no Chat (Groq Whisper)
         async function toggleChatAudio() {
             const btn = document.getElementById('btnChatMic');
             const status = document.getElementById('chatStatusHelp');
@@ -441,7 +852,7 @@
                     mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
                     mediaRecorder.onstop = async () => {
                         const audioBlob = new Blob(audioChunks, { type: 'audio/ogg' });
-                        status.innerText = 'Transcrevendo áudio com Groq Whisper...';
+                        status.innerText = 'Transcrevendo áudio...';
                         const form = new FormData();
                         form.append('audio', audioBlob, 'audio.ogg');
                         try {
@@ -449,22 +860,18 @@
                             const data = await res.json();
                             if(data.texto) {
                                 document.getElementById('chatInputText').value = data.texto;
-                                status.innerText = '✅ Áudio transcrito com sucesso!';
+                                status.innerText = '✅ Áudio transcrito!';
                                 setTimeout(() => status.innerText = '', 3000);
                             } else {
                                 status.innerText = '⚠️ ' + (data.erro || 'Não foi possível transcrever.');
                             }
-                        } catch(err) {
-                            status.innerText = 'Erro ao transcrever áudio.';
-                        }
+                        } catch { status.innerText = 'Erro ao transcrever áudio.'; }
                     };
                     mediaRecorder.start();
                     gravando = true;
                     btn.classList.add('recording');
-                    status.innerText = '🎙️ Gravando áudio... Clique novamente para finalizar.';
-                } catch(e) {
-                    alert('Permissão de microfone necessária: ' + e);
-                }
+                    status.innerText = '🎙️ Gravando... Clique novamente para parar.';
+                } catch(e) { showToast('Permissão de microfone negada.', 'error'); }
             } else {
                 mediaRecorder.stop();
                 gravando = false;
@@ -472,7 +879,6 @@
             }
         }
 
-        // Envio Unificado para o Assistente IA
         async function enviarAssistente() {
             const inputEl = document.getElementById('chatInputText');
             const texto = inputEl.value.trim();
@@ -482,21 +888,20 @@
 
             if(!texto && !arquivoAnexoSelecionado) return;
 
-            // Renderiza mensagem do usuário
+            const historicoAnterior = montarHistoricoContexto();
+
+            let userHtml = '';
+            const textoDisplay = texto || (arquivoAnexoSelecionado ? `Anexo: ${arquivoAnexoSelecionado.name}` : '');
+            if(arquivoAnexoSelecionado) userHtml += `<div style="font-weight:600; margin-bottom:4px;">📎 ${arquivoAnexoSelecionado.name}</div>`;
+            if(texto) userHtml += `<div>${texto.replace(/</g, '&lt;').replace(/\n/g, '<br>')}</div>`;
+
             const userMsgDiv = document.createElement('div');
             userMsgDiv.className = 'chat-msg user';
-            let userHtml = '';
-            if(arquivoAnexoSelecionado) {
-                userHtml += `<div style="font-weight:600; margin-bottom:4px;">📎 ${arquivoAnexoSelecionado.name}</div>`;
-            }
-            if(texto) {
-                userHtml += `<div>${texto.replace(/\n/g, '<br>')}</div>`;
-            }
             userMsgDiv.innerHTML = userHtml;
             stream.appendChild(userMsgDiv);
+            adicionarMensagemHistorico('user', textoDisplay, userHtml);
             stream.scrollTop = stream.scrollHeight;
 
-            // Limpa input
             inputEl.value = '';
             const arquivoEnviado = arquivoAnexoSelecionado;
             limparAnexo();
@@ -504,98 +909,140 @@
             btnSend.disabled = true;
             statusHelp.innerText = 'Processando com IA...';
 
-            // Placeholder de resposta
             const assistantMsgDiv = document.createElement('div');
             assistantMsgDiv.className = 'chat-msg assistant';
-            assistantMsgDiv.innerHTML = '⏳ <i>Pensando e estruturando dados com a IA...</i>';
+            assistantMsgDiv.innerHTML = '⏳ <i>Processando...</i>';
             stream.appendChild(assistantMsgDiv);
             stream.scrollTop = stream.scrollHeight;
 
             try {
                 const form = new FormData();
                 if(texto) form.append('texto', texto);
+                if(historicoAnterior) form.append('historico', historicoAnterior);
                 if(arquivoEnviado) form.append('arquivo', arquivoEnviado);
 
                 const res = await fetch('/api/web/assistente', { method: 'POST', body: form });
                 const data = await res.json();
 
-                if(!res.ok || data.tipo === 'erro') {
-                    assistantMsgDiv.innerHTML = `⚠️ <b>Atenção:</b> ${data.mensagem || data.erro || 'Ocorreu um erro ao processar.'}`;
-                    return;
-                }
+                let respHtml = '';
+                let respTexto = data.mensagem || '';
 
-                // Renderiza Card de acordo com o tipo
-                if(data.tipo === 'orcamento') {
-                    assistantMsgDiv.innerHTML = `
+                if(!res.ok || data.tipo === 'erro') {
+                    respHtml = `<b>${data.mensagem || data.erro || '⚠️ Ocorreu um erro ao processar.'}</b>`;
+                }
+                else if(data.tipo === 'orcamento') {
+                    respTexto = data.resumo || data.mensagem;
+                    respHtml = `
                         <div style="font-size:15px; font-weight:700; color:var(--primary); margin-bottom:8px;">${data.mensagem}</div>
-                        <div style="font-size:13px; font-family:monospace; background:var(--box-bg); padding:12px; border-radius:8px; border:1px solid var(--border); white-space:pre-wrap; margin-bottom:12px;">${data.resumo}</div>
+                        <div class="pre-wrap-box">${data.resumo}</div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                            <a href="/api/web/pdf/${data.orcamentoId}" target="_blank" style="text-decoration:none;"><button style="background:var(--success);">📄 PDF do Cliente</button></a>
-                            <a href="/api/web/orcamentos/${data.orcamentoId}/ordem-servico" target="_blank" style="text-decoration:none;"><button style="background:#1E293B;">🔨 Ficha de Corte / OS</button></a>
-                            <button onclick="copiarPedidoMadeireira('${data.orcamentoId}')" style="background:var(--accent);">📋 Copiar Lista Madeireira</button>
+                            <a href="/api/web/pdf/${data.orcamentoId}" target="_blank" style="text-decoration:none;"><button class="btn-sm" style="background:var(--success); padding:8px 14px;">📄 PDF do Cliente</button></a>
+                            <a href="/api/web/orcamentos/${data.orcamentoId}/ordem-servico" target="_blank" style="text-decoration:none;"><button class="btn-sm" style="background:#1E293B; padding:8px 14px;">🔨 Ficha de Corte / OS</button></a>
+                            <button class="btn-sm" onclick="copiarPedidoMadeireira('${data.orcamentoId}')" style="background:var(--accent); padding:8px 14px;">📋 Lista Madeireira</button>
+                            <button class="btn-sm" onclick="alterarStatus('${data.orcamentoId}', 'aprovado')" style="background:var(--purple); padding:8px 14px;">✅ Aprovar (Baixa Estoque)</button>
+                            <button class="btn-sm btn-outline" onclick="gerarVariacaoOrcamento('${data.orcamentoId}', 'economica')">🏷️ Opção Econômica</button>
+                            <button class="btn-sm btn-outline" onclick="gerarVariacaoOrcamento('${data.orcamentoId}', 'premium')">⭐ Opção Premium</button>
                         </div>
                     `;
+                    carregarDashboard();
                 }
-                else if(data.tipo === 'nota_fiscal') {
-                    let itensHtml = '';
-                    if(Array.isArray(data.itens)) {
-                        itensHtml = data.itens.map(it => `• <b>${it.nome}</b> (${it.categoria}): R$ ${Number(it.precoUnitario || 0).toFixed(2)}/${it.unidade}`).join('<br>');
-                    }
-                    assistantMsgDiv.innerHTML = `
-                        <div style="font-size:15px; font-weight:700; color:var(--success); margin-bottom:8px;">${data.mensagem}</div>
-                        <div style="font-size:12.5px; background:var(--box-bg); padding:10px; border-radius:8px; border:1px solid var(--border); margin-bottom:10px;">
-                            ${itensHtml}
+                else if(data.tipo === 'nota_fiscal_revisao' || data.tipo === 'nota_fiscal') {
+                    const revId = 'nfrev_' + Date.now();
+                    const itens = Array.isArray(data.itens) ? data.itens : [];
+                    const forn = (data.fornecedor || 'Fornecedor').replace(/"/g, '&quot;');
+                    const rowsHtml = itens.map((it, idx) => `
+                        <tr data-nf-row="${idx}">
+                            <td><input type="text" class="nf-nome" value="${(it.nome || '').replace(/"/g, '&quot;')}" style="margin:0; padding:5px 7px; font-size:12px;"></td>
+                            <td>
+                                <select class="nf-cat" style="margin:0; padding:5px; font-size:12px;">
+                                    ${['chapa','fundo','fita','dobradica','corredica','puxador','outros'].map(c => `<option value="${c}" ${it.categoria===c?'selected':''}>${c}</option>`).join('')}
+                                </select>
+                            </td>
+                            <td><input type="number" class="nf-qtd" step="0.1" value="${Number(it.quantidade || 1)}" style="margin:0; padding:5px; font-size:12px; width:72px;"></td>
+                            <td>
+                                <select class="nf-un" style="margin:0; padding:5px; font-size:12px; width:76px;">
+                                    ${['chapa','metro','un','par','rolo','kg','litro'].map(u => `<option value="${u}" ${it.unidade===u?'selected':''}>${u}</option>`).join('')}
+                                </select>
+                            </td>
+                            <td><input type="number" class="nf-preco" step="0.01" value="${Number(it.precoUnitario || 0).toFixed(2)}" style="margin:0; padding:5px; font-size:12px; width:86px;"></td>
+                            <td><button type="button" class="btn-danger-outline btn-sm" title="Remover item" onclick="this.closest('tr').remove()">✕</button></td>
+                        </tr>
+                    `).join('');
+
+                    respHtml = `
+                        <div id="${revId}">
+                            <div style="font-size:14.5px; font-weight:700; color:var(--primary); margin-bottom:6px;">${data.mensagem}</div>
+                            <div style="margin-bottom:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <span style="font-size:12px; color:var(--text-muted); font-weight:600;">Fornecedor:</span>
+                                <input type="text" class="nf-fornecedor" value="${forn}" style="width:280px; margin:0; padding:5px 9px; font-size:12.5px;">
+                            </div>
+                            <div style="overflow-x:auto; margin-bottom:10px;">
+                                <table style="font-size:12px;">
+                                    <thead><tr><th>Insumo</th><th>Categoria</th><th>Qtd</th><th>Unid.</th><th>Preço Unit. (R$)</th><th></th></tr></thead>
+                                    <tbody>${rowsHtml}</tbody>
+                                </table>
+                            </div>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;" class="nf-actions">
+                                <button type="button" class="btn-sm" style="background:var(--success); padding:8px 16px;" onclick="confirmarNotaFiscalRevisada('${revId}')">✅ Confirmar e Salvar no Estoque</button>
+                                <button type="button" class="btn-danger-outline btn-sm" onclick="descartarNotaFiscalRevisada('${revId}')">❌ Descartar</button>
+                            </div>
                         </div>
-                        <button onclick="switchTab('estoque')" style="width:auto; padding:6px 14px; font-size:12px; background:var(--primary);">🪵 Ver Estoque Atualizado</button>
                     `;
                 }
                 else if(data.tipo === 'projeto_arquitetura') {
                     let modulosHtml = '';
                     if(Array.isArray(data.modulos)) {
                         modulosHtml = `
-                            <table style="margin:10px 0; font-size:12px;">
-                                <thead><tr><th>Ambiente</th><th>Módulo</th><th>Medidas (L x A x P)</th><th>Portas/Gavetas</th><th>Obs</th></tr></thead>
-                                <tbody>
-                                    ${data.modulos.map(m => `
-                                        <tr>
-                                            <td><b>${m.ambiente}</b></td>
-                                            <td>${m.nome}</td>
-                                            <td>${(m.larguraM * 100).toFixed(0)} x ${(m.alturaM * 100).toFixed(0)} x ${(m.profundidadeM * 100).toFixed(0)} cm</td>
-                                            <td>${m.portas} port / ${m.gavetas} gav</td>
-                                            <td style="color:var(--text-muted); font-size:11px;">${m.observacoesTecnicas || '-'}</td>
-                                        </tr>
-                                    `).join('')}
-                                </tbody>
-                            </table>
+                            <div style="overflow-x:auto; margin:10px 0;">
+                                <table style="font-size:12px;">
+                                    <thead><tr><th>Ambiente</th><th>Módulo</th><th>Medidas (L x A x P)</th><th>Portas/Gavetas/Prat.</th><th>Especificações</th></tr></thead>
+                                    <tbody>
+                                        ${data.modulos.map(m => `
+                                            <tr>
+                                                <td><b>${m.ambiente}</b></td>
+                                                <td>${m.nome}</td>
+                                                <td><b>${(m.larguraM * 100).toFixed(0)} × ${(m.alturaM * 100).toFixed(0)} × ${(m.profundidadeM * 100).toFixed(0)} cm</b></td>
+                                                <td>${m.portas}P / ${m.gavetas}G / ${m.prateleiras}Pr</td>
+                                                <td style="color:var(--text-muted); font-size:11.5px;">${m.observacoesTecnicas || m.materialSugerido || '-'}</td>
+                                            </tr>
+                                        `).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
                         `;
                     }
                     let avisosHtml = '';
                     if(Array.isArray(data.avisosTecnicos) && data.avisosTecnicos.length > 0) {
-                        avisosHtml = `<div style="font-size:12px; color:var(--warning); margin-bottom:10px;">⚠️ <b>Alertas de Obra:</b><br>${data.avisosTecnicos.map(a => '• ' + a).join('<br>')}</div>`;
+                        avisosHtml = `<div style="font-size:12px; color:var(--warning); margin-bottom:10px;">⚠️ <b>Observações Técnicas da Prancha:</b><br>${data.avisosTecnicos.map(a => '• ' + a).join('<br>')}</div>`;
                     }
-
                     window._ultimoProjetoAssistente = data.projetoOriginal;
-
-                    assistantMsgDiv.innerHTML = `
-                        <div style="font-size:15px; font-weight:700; color:var(--primary); margin-bottom:8px;">${data.mensagem}</div>
+                    respHtml = `
+                        <div style="font-size:15px; font-weight:700; color:var(--primary); margin-bottom:4px;">${data.mensagem}</div>
+                        <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;"><b>Resumo:</b> ${data.resumoGeral || ''} — <i>Confirma as medidas abaixo para gerar o orçamento?</i></div>
                         ${modulosHtml}
                         ${avisosHtml}
-                        <button onclick="converterProjetoAssistente()" style="width:auto; background:var(--success); padding:8px 18px;">⚡ Converter em Orçamento Completo</button>
+                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px;">
+                            <input type="text" id="clienteProjetoConfirm" placeholder="Nome do cliente (Ex: Sra. Fernanda)" style="width:240px; margin:0;">
+                            <button onclick="converterProjetoAssistente()" class="btn-sm" style="background:var(--success); padding:9px 16px;">✅ Confirmar Medidas & Gerar Orçamento</button>
+                        </div>
                     `;
                 }
                 else if(data.tipo === 'padrao_salvo') {
-                    assistantMsgDiv.innerHTML = `
-                        <div style="font-size:15px; font-weight:700; color:var(--success); margin-bottom:8px;">${data.mensagem}</div>
-                        <p style="font-size:13px; color:var(--text-muted);">As regras já foram incorporadas no cérebro da oficina para as próximas cotações.</p>
-                        <button onclick="switchTab('padroes')" style="width:auto; padding:6px 14px; font-size:12px; background:var(--primary); margin-top:8px;">⚙️ Gerenciar Padrões</button>
+                    respHtml = `
+                        <div style="font-size:15px; font-weight:700; color:var(--success); margin-bottom:6px;">${data.mensagem}</div>
+                        <button onclick="switchTab('padroes')" class="btn-sm">⚙️ Ver Padrões Construtivos</button>
                     `;
+                    carregarPadroesCrud();
                 }
                 else {
-                    assistantMsgDiv.innerHTML = data.mensagem || 'Processado com sucesso.';
+                    respHtml = (data.mensagem || 'OK').replace(/\n/g, '<br>');
                 }
 
+                assistantMsgDiv.innerHTML = respHtml;
+                adicionarMensagemHistorico('assistant', respTexto, respHtml);
+
             } catch(e) {
-                assistantMsgDiv.innerHTML = `⚠️ <b>Erro:</b> Falha na comunicação com o assistente: ${e}`;
+                assistantMsgDiv.innerHTML = `⚠️ <b>Erro de conexão:</b> ${e}`;
             } finally {
                 btnSend.disabled = false;
                 statusHelp.innerText = '';
@@ -605,10 +1052,12 @@
 
         async function converterProjetoAssistente() {
             if(!window._ultimoProjetoAssistente) return;
+            const clienteInput = document.getElementById('clienteProjetoConfirm');
+            const cliente = (clienteInput && clienteInput.value.trim()) ? clienteInput.value.trim() : 'Cliente do Projeto';
             const stream = document.getElementById('chatStream');
             const msgDiv = document.createElement('div');
             msgDiv.className = 'chat-msg assistant';
-            msgDiv.innerHTML = '⏳ <i>Calculando chapas, fitas e diárias da oficina a partir do projeto...</i>';
+            msgDiv.innerHTML = '⏳ <i>Calculando chapas, fitas, ferragens e diárias...</i>';
             stream.appendChild(msgDiv);
             stream.scrollTop = stream.scrollHeight;
 
@@ -616,31 +1065,427 @@
                 const res = await fetch('/api/web/projeto-arquitetura/converter', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ cliente: 'Cliente do Projeto', projeto: window._ultimoProjetoAssistente })
+                    body: JSON.stringify({ cliente, projeto: window._ultimoProjetoAssistente })
                 });
                 const data = await res.json();
                 if(data.erro) {
                     msgDiv.innerHTML = '⚠️ Erro ao converter projeto: ' + data.erro;
                 } else {
-                    msgDiv.innerHTML = `
-                        <div style="font-size:15px; font-weight:700; color:var(--success); margin-bottom:8px;">🎉 Orçamento #${data.numero} Criado com Sucesso a partir do Projeto!</div>
-                        <div style="font-size:13px; font-family:monospace; background:var(--box-bg); padding:12px; border-radius:8px; border:1px solid var(--border); white-space:pre-wrap; margin-bottom:12px;">${data.resumo}</div>
+                    const html = `
+                        <div style="font-size:15px; font-weight:700; color:var(--success); margin-bottom:8px;">🎉 Orçamento #${data.numero} Gerado com Sucesso!</div>
+                        <div class="pre-wrap-box">${data.resumo}</div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                            <a href="/api/web/pdf/${data.orcamentoId}" target="_blank" style="text-decoration:none;"><button style="background:var(--success);">📄 PDF do Cliente</button></a>
-                            <a href="/api/web/orcamentos/${data.orcamentoId}/ordem-servico" target="_blank" style="text-decoration:none;"><button style="background:#1E293B;">🔨 Ficha de Corte / OS</button></a>
-                            <button onclick="copiarPedidoMadeireira('${data.orcamentoId}')" style="background:var(--accent);">📋 Copiar Lista Madeireira</button>
+                            <a href="/api/web/pdf/${data.orcamentoId}" target="_blank" style="text-decoration:none;"><button class="btn-sm" style="background:var(--success); padding:8px 14px;">📄 PDF do Cliente</button></a>
+                            <a href="/api/web/orcamentos/${data.orcamentoId}/ordem-servico" target="_blank" style="text-decoration:none;"><button class="btn-sm" style="background:#1E293B; padding:8px 14px;">🔨 Ficha de Corte / OS</button></a>
+                            <button class="btn-sm" onclick="copiarPedidoMadeireira('${data.orcamentoId}')" style="background:var(--accent); padding:8px 14px;">📋 Lista Madeireira</button>
+                            <button class="btn-sm" onclick="alterarStatus('${data.orcamentoId}', 'aprovado')" style="background:var(--purple); padding:8px 14px;">✅ Aprovar (Baixa Estoque)</button>
                         </div>
                     `;
+                    msgDiv.innerHTML = html;
+                    adicionarMensagemHistorico('assistant', data.resumo, html);
                     carregarDashboard();
                 }
             } catch(e) {
                 msgDiv.innerHTML = 'Falha ao converter projeto: ' + e;
-            } finally {
-                stream.scrollTop = stream.scrollHeight;
+            } finally { stream.scrollTop = stream.scrollHeight; }
+        }
+
+        async function confirmarNotaFiscalRevisada(revId) {
+            const box = document.getElementById(revId);
+            if(!box) return;
+            const fornecedor = box.querySelector('.nf-fornecedor')?.value.trim() || 'Fornecedor';
+            const rows = box.querySelectorAll('tbody tr');
+            const itens = [];
+            rows.forEach(tr => {
+                const nome = tr.querySelector('.nf-nome')?.value.trim();
+                const categoria = tr.querySelector('.nf-cat')?.value || 'outros';
+                const quantidade = parseFloat(tr.querySelector('.nf-qtd')?.value) || 0;
+                const unidade = tr.querySelector('.nf-un')?.value || 'un';
+                const precoUnitario = parseFloat(tr.querySelector('.nf-preco')?.value) || 0;
+                if(nome) itens.push({ nome, categoria, quantidade, unidade, precoUnitario });
+            });
+            if(itens.length === 0) return showToast('Nenhum item válido para salvar.', 'warning');
+
+            const actions = box.querySelector('.nf-actions');
+            if(actions) actions.innerHTML = '<i>⏳ Salvando preços e dando entrada no estoque...</i>';
+            try {
+                const res = await fetch('/api/web/nota-fiscal/confirmar', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ fornecedor, itens })
+                });
+                const d = await res.json();
+                if(res.ok) {
+                    if(actions) actions.innerHTML = `<span class="badge">✅ ${d.mensagem}</span> <button onclick="switchTab('estoque')" class="btn-sm">🪵 Ver Estoque</button>`;
+                    showToast(d.mensagem, 'success');
+                    carregarInsumos();
+                } else {
+                    showToast(d.erro || 'Erro ao salvar nota.', 'error');
+                }
+            } catch(e) {
+                showToast('Falha ao salvar nota: ' + e, 'error');
             }
         }
 
-        // ================= CRUD DE PADRÕES (ZFIT) =================
+        function descartarNotaFiscalRevisada(revId) {
+            const box = document.getElementById(revId);
+            if(!box) return;
+            const actions = box.querySelector('.nf-actions');
+            if(actions) actions.innerHTML = '<span class="badge-danger">❌ Nota descartada (nenhum item alterado no estoque).</span>';
+            showToast('Nota descartada.', 'warning');
+        }
+
+        function enviarWhatsAppCliente(id) {
+            const o = orcamentosCarregados.find(x => x.id === id);
+            if(!o) return;
+            const marca = document.getElementById('cfgNome')?.value || document.getElementById('headerBrandName').innerText.replace('📐 ', '');
+            const prazo = document.getElementById('cfgPrazo')?.value || '20';
+            const pag = document.getElementById('cfgPagamento')?.value || '50% de entrada e 50% na entrega.';
+            const valor = Number(o.precoFinal || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2});
+            const msg = `Olá, ${o.clienteNome}! 👋\n\nSegue o resumo do seu *Orçamento #${o.numero}* — *${marca}*:\n\n📐 *Projeto:* ${o.ambiente || 'Móveis sob medida'}\n💰 *Valor Total:* R$ ${valor}\n⏱️ *Prazo estimado:* ${prazo} dias úteis\n💳 *Pagamento:* ${pag}\n\nQualquer dúvida ou ajuste, fico à disposição!`;
+            window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+        }
+
+        // ================= ESTEIRA, APROVAÇÃO & MODAL DE CUSTOS =================
+        async function carregarDashboard() {
+            try {
+                const res = await fetch('/api/web/dashboard');
+                if(res.ok) {
+                    const d = await res.json();
+                    document.getElementById('dashTotalOrcamentos').innerText = d.totalOrcamentos ?? 0;
+                    document.getElementById('dashFaturamento').innerText = 'R$ ' + Number(d.faturamentoEstimado ?? 0).toLocaleString('pt-BR', {minimumFractionDigits: 2});
+                    document.getElementById('dashLucro').innerText = 'R$ ' + Number(d.lucroEstimado ?? 0).toLocaleString('pt-BR', {minimumFractionDigits: 2});
+                }
+
+                const resOrcs = await fetch('/api/web/orcamentos');
+                const orcs = resOrcs.ok ? await resOrcs.json() : [];
+                orcamentosCarregados = Array.isArray(orcs) ? orcs : [];
+                renderizarTabelaOrcamentos();
+            } catch (e) {
+                console.error('Erro dashboard:', e);
+                showToast('Erro ao carregar esteira de orçamentos.', 'error');
+            }
+        }
+
+        function renderizarTabelaOrcamentos() {
+            const tbody = document.querySelector('#tabelaUltimosOrcamentos tbody');
+            tbody.innerHTML = '';
+            const termo = (document.getElementById('buscaOrcamentos')?.value || '').trim().toLowerCase();
+            const filtrados = orcamentosCarregados.filter(o =>
+                !termo ||
+                String(o.numero).includes(termo) ||
+                (o.clienteNome || '').toLowerCase().includes(termo) ||
+                (o.ambiente || '').toLowerCase().includes(termo) ||
+                (o.status || '').toLowerCase().includes(termo)
+            );
+            if(filtrados.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:20px;">Nenhum orçamento encontrado.</td></tr>';
+                return;
+            }
+
+            const rotuloStatus = {
+                rascunho: 'RASCUNHO',
+                enviado: 'ENVIADO AO CLIENTE',
+                aprovado: 'APROVADO',
+                em_producao: 'EM PRODUÇÃO',
+                pronto: 'PRONTO',
+                entregue: 'ENTREGUE',
+                cancelado: 'CANCELADO'
+            };
+
+            filtrados.forEach(o => {
+                const tr = document.createElement('tr');
+                const dt = new Date(o.criadoEm).toLocaleDateString('pt-BR');
+                let badgeClass = 'badge-warning';
+                if(o.status === 'aprovado') badgeClass = 'badge-purple';
+                else if(o.status === 'em_producao') badgeClass = 'badge-primary';
+                else if(o.status === 'pronto' || o.status === 'entregue') badgeClass = 'badge';
+                else if(o.status === 'cancelado') badgeClass = 'badge-danger';
+
+                tr.innerHTML = `
+                    <td><b>#${o.numero}</b></td>
+                    <td><b>${o.clienteNome}</b><br><span style="font-size:11px; color:var(--text-muted);">${o.ambiente || ''}</span></td>
+                    <td>${dt}</td>
+                    <td><b>R$ ${Number(o.precoFinal || 0).toLocaleString('pt-BR', {minimumFractionDigits:2})}</b><br><span style="font-size:11px; color:var(--success);">Lucro: R$ ${Number(o.valorMargem || 0).toLocaleString('pt-BR', {minimumFractionDigits:2})}</span></td>
+                    <td><span class="${badgeClass}">${rotuloStatus[o.status] || (o.status || '').toUpperCase()}</span></td>
+                    <td>
+                        <select onchange="alterarStatus('${o.id}', this.value)" style="padding:5px 8px; font-size:11.5px; margin:0; width:165px;">
+                            <option value="rascunho" ${o.status==='rascunho'?'selected':''}>📝 Rascunho</option>
+                            <option value="enviado" ${o.status==='enviado'?'selected':''}>📤 Enviado ao Cliente</option>
+                            <option value="aprovado" ${o.status==='aprovado'?'selected':''}>✅ Aprovado (Baixa Estoque)</option>
+                            <option value="em_producao" ${o.status==='em_producao'?'selected':''}>🔨 Em Produção</option>
+                            <option value="pronto" ${o.status==='pronto'?'selected':''}>📦 Pronto</option>
+                            <option value="entregue" ${o.status==='entregue'?'selected':''}>🚚 Entregue</option>
+                            <option value="cancelado" ${o.status==='cancelado'?'selected':''}>❌ Cancelado</option>
+                        </select>
+                    </td>
+                    <td style="display:flex; gap:5px; flex-wrap:wrap;">
+                        <button class="btn-sm" style="background:var(--purple);" title="Ver custos internos, chapas e margem (só você vê)" onclick="abrirModalCustos('${o.id}')">👁️ Custos</button>
+                        <button class="btn-sm" style="background:#25D366;" title="Enviar proposta no WhatsApp do cliente" onclick="enviarWhatsAppCliente('${o.id}')">💬 WhatsApp</button>
+                        <a href="/api/web/pdf/${o.id}" target="_blank" style="text-decoration:none;"><button class="btn-sm" style="background:var(--success);">📄 PDF</button></a>
+                        <a href="/api/web/orcamentos/${o.id}/ordem-servico" target="_blank" style="text-decoration:none;"><button class="btn-sm" style="background:#1E293B;">🔨 OS</button></a>
+                        <button class="btn-sm" onclick="copiarPedidoMadeireira('${o.id}')" style="background:var(--accent);">📋 Compras</button>
+                        <button class="btn-sm btn-outline" title="Gerar Opção Econômica" onclick="gerarVariacaoOrcamento('${o.id}','economica')">🏷️ -Econ.</button>
+                        <button class="btn-sm btn-outline" title="Gerar Opção Premium" onclick="gerarVariacaoOrcamento('${o.id}','premium')">⭐ +Prem.</button>
+                        <button class="btn-sm btn-danger-outline" title="Excluir orçamento" onclick="excluirOrcamento('${o.id}', ${o.numero})">🗑️</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function abrirModalCustos(id) {
+            const o = orcamentosCarregados.find(x => x.id === id);
+            if(!o) return;
+            document.getElementById('modalCustosTitulo').innerText = `🧾 Rascunho Interno #${o.numero} — ${o.clienteNome} (Só você vê)`;
+            const matsRows = (o.materiais || []).map(m => `
+                <tr>
+                    <td>${m.item}</td>
+                    <td>${Number(m.quantidade).toFixed(2)} ${m.unidade}</td>
+                    <td>R$ ${Number(m.precoUnitario).toFixed(2)}</td>
+                    <td><b>R$ ${Number(m.total).toFixed(2)}</b></td>
+                </tr>
+            `).join('');
+
+            document.getElementById('modalCustosBody').innerHTML = `
+                <div class="stats-grid" style="margin-bottom:14px;">
+                    <div class="stat-card" style="padding:12px;"><div class="stat-label">Materiais</div><div class="stat-value" style="font-size:17px;">R$ ${Number(o.custoMateriais).toLocaleString('pt-BR',{minimumFractionDigits:2})}</div></div>
+                    <div class="stat-card" style="padding:12px;"><div class="stat-label">Mão de Obra</div><div class="stat-value" style="font-size:17px;">R$ ${Number(o.custoMaoDeObra).toLocaleString('pt-BR',{minimumFractionDigits:2})}</div></div>
+                    <div class="stat-card" style="padding:12px;"><div class="stat-label">Margem Líquida</div><div class="stat-value" style="font-size:17px; color:var(--success);">R$ ${Number(o.valorMargem).toLocaleString('pt-BR',{minimumFractionDigits:2})}</div></div>
+                    <div class="stat-card" style="padding:12px;"><div class="stat-label">Preço Cliente</div><div class="stat-value" style="font-size:17px;">R$ ${Number(o.precoFinal).toLocaleString('pt-BR',{minimumFractionDigits:2})}</div></div>
+                </div>
+                <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">
+                    <b>Custo Interno Total:</b> R$ ${Number(o.custoTotal).toFixed(2)} |
+                    <b>Taxas:</b> R$ ${Number(o.valorTaxas).toFixed(2)} |
+                    <b>Arredondamento:</b> R$ ${Number(o.valorArredondamento).toFixed(2)} |
+                    <b>Área MDF:</b> ${Number(o.areaMdfM2).toFixed(2)} m² |
+                    <b>Fita:</b> ${Number(o.metrosFita).toFixed(2)} m
+                </p>
+                <div style="overflow-x:auto; margin-bottom:12px;">
+                    <table>
+                        <thead><tr><th>Material / Ferragem</th><th>Qtd</th><th>Unit.</th><th>Total</th></tr></thead>
+                        <tbody>${matsRows || '<tr><td colspan="4">Sem detalhamento</td></tr>'}</tbody>
+                    </table>
+                </div>
+                <div class="pre-wrap-box" style="margin-bottom:0; max-height:180px; overflow-y:auto;">${o.resumoInterno || ''}</div>
+            `;
+
+            document.getElementById('modalCustosFooter').innerHTML = `
+                <button class="btn-sm" style="background:var(--accent);" onclick="copiarPedidoMadeireira('${o.id}')">📋 Copiar Madeireira</button>
+                <a href="/api/web/orcamentos/${o.id}/ordem-servico" target="_blank" style="text-decoration:none;"><button class="btn-sm" style="background:#1E293B;">🔨 Ficha OS</button></a>
+                <a href="/api/web/pdf/${o.id}" target="_blank" style="text-decoration:none;"><button class="btn-sm" style="background:var(--success);">📄 PDF Cliente</button></a>
+                <button class="btn-sm" style="background:var(--purple);" onclick="alterarStatus('${o.id}','aprovado'); fecharModal('modalCustosOrcamento');">✅ Aprovar (Baixa Estoque)</button>
+                <button class="btn-outline btn-sm" onclick="fecharModal('modalCustosOrcamento')">Fechar</button>
+            `;
+            abrirModal('modalCustosOrcamento');
+        }
+
+        async function alterarStatus(id, novoStatus) {
+            const res = await fetch(`/api/web/orcamentos/${id}/status`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ status: novoStatus })
+            });
+            const d = await res.json();
+            showToast(`Status atualizado para ${String(d.status || novoStatus).toUpperCase()}!`, 'success');
+            if(d.aviso) showToast(d.aviso, 'warning');
+            carregarDashboard();
+            carregarInsumos();
+        }
+
+        async function gerarVariacaoOrcamento(id, tipo) {
+            const res = await fetch(`/api/web/orcamentos/${id}/variacao`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ tipo })
+            });
+            const d = await res.json();
+            if(d.numero) {
+                showToast(`Variação #${d.numero} criada (R$ ${Number(d.precoFinal).toLocaleString('pt-BR', {minimumFractionDigits:2})})`, 'success');
+                carregarDashboard();
+            }
+        }
+
+        function excluirOrcamento(id, numero) {
+            pedirConfirmacao('Excluir Orçamento', `Tem certeza que deseja excluir permanentemente o Orçamento #${numero}?`, async () => {
+                await fetch(`/api/web/orcamentos/${id}`, { method: 'DELETE' });
+                showToast(`Orçamento #${numero} excluído.`, 'success');
+                carregarDashboard();
+            });
+        }
+
+        async function copiarPedidoMadeireira(orcId) {
+            const res = await fetch(`/api/web/orcamentos/${orcId}/madeireira`);
+            const d = await res.json();
+            if(d.texto) {
+                await navigator.clipboard.writeText(d.texto);
+                showToast('📋 Lista de compras copiada! Cole no WhatsApp da madeireira.', 'success');
+            }
+        }
+
+        // ================= CRUD DE ESTOQUE & INSUMOS =================
+        async function carregarInsumos() {
+            try {
+                const res = await fetch('/api/web/insumos');
+                const dados = await res.json();
+                insumosCarregados = Array.isArray(dados) ? dados : [];
+                renderizarTabelaInsumos();
+            } catch (e) { console.error('Erro insumos:', e); }
+        }
+
+        function renderizarTabelaInsumos() {
+            const tbody = document.querySelector('#tabelaInsumos tbody');
+            tbody.innerHTML = '';
+            const termo = (document.getElementById('buscaInsumos')?.value || '').trim().toLowerCase();
+            const filtrados = insumosCarregados.filter(i =>
+                !termo ||
+                (i.nome || '').toLowerCase().includes(termo) ||
+                (i.categoria || '').toLowerCase().includes(termo)
+            );
+            if(filtrados.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Nenhum insumo encontrado.</td></tr>';
+                return;
+            }
+
+            let alertas = 0;
+            insumosCarregados.forEach(i => {
+                const estoque = Number(i.quantidadeEstoque ?? i.quantidade_estoque ?? 0);
+                const minimo = Number(i.estoqueMinimo ?? i.estoque_minimo ?? 0);
+                if(estoque <= 0 || estoque <= minimo) alertas++;
+            });
+
+            filtrados.forEach(i => {
+                const preco = Number(i.precoCusto ?? i.preco_custo ?? 0);
+                const estoque = Number(i.quantidadeEstoque ?? i.quantidade_estoque ?? 0);
+                const minimo = Number(i.estoqueMinimo ?? i.estoque_minimo ?? 0);
+
+                let statusBadge = '<span class="badge">✅ OK</span>';
+                if(estoque <= 0) statusBadge = '<span class="badge-danger">🚨 ZERADO</span>';
+                else if(estoque <= minimo) statusBadge = '<span class="badge-warning">⚠️ BAIXO</span>';
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><b>${i.nome}</b></td>
+                    <td><span class="badge-primary">${i.categoria}</span></td>
+                    <td><b>R$ ${preco.toFixed(2)}</b> / ${i.unidade}</td>
+                    <td><b>${estoque.toFixed(1)} ${i.unidade}</b></td>
+                    <td>${minimo.toFixed(1)} ${i.unidade}</td>
+                    <td>${statusBadge}</td>
+                    <td style="display:flex; gap:4px; flex-wrap:wrap;">
+                        <button class="btn-outline btn-sm" onclick="prepararEdicaoInsumo('${i.id}')">✏️ Editar</button>
+                        <button class="btn-outline btn-sm" onclick="abrirModalAjuste('${i.id}', 'entrada')">+Entr.</button>
+                        <button class="btn-outline btn-sm" onclick="abrirModalAjuste('${i.id}', 'saida')">-Saída</button>
+                        <button class="btn-danger-outline btn-sm" onclick="excluirInsumo('${i.id}', '${i.nome.replace(/'/g, "\\'")}')">🗑️</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            const alertEl = document.getElementById('dashAlertasEstoque');
+            if(alertEl) alertEl.innerText = alertas;
+        }
+
+        function prepararEdicaoInsumo(id) {
+            const i = insumosCarregados.find(x => x.id === id);
+            if(!i) return;
+            document.getElementById('insumoEditId').value = i.id;
+            document.getElementById('insumoNome').value = i.nome;
+            document.getElementById('insumoCategoria').value = i.categoria;
+            document.getElementById('insumoUnidade').value = i.unidade;
+            document.getElementById('insumoPreco').value = Number(i.precoCusto ?? 0);
+            document.getElementById('insumoQtdEstoque').value = Number(i.quantidadeEstoque ?? 0);
+            document.getElementById('insumoMinimo').value = Number(i.estoqueMinimo ?? 0);
+            document.getElementById('tituloFormInsumo').innerText = '✏️ Editando Insumo';
+            document.getElementById('btnCancelarEdicaoInsumo').style.display = 'inline-flex';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function limparFormInsumo() {
+            document.getElementById('insumoEditId').value = '';
+            document.getElementById('insumoNome').value = '';
+            document.getElementById('insumoPreco').value = '';
+            document.getElementById('insumoQtdEstoque').value = '';
+            document.getElementById('insumoMinimo').value = '';
+            document.getElementById('tituloFormInsumo').innerText = '➕ Cadastrar / Editar Insumo';
+            document.getElementById('btnCancelarEdicaoInsumo').style.display = 'none';
+        }
+
+        async function salvarInsumoCrud() {
+            const id = document.getElementById('insumoEditId').value;
+            const nome = document.getElementById('insumoNome').value.trim();
+            const categoria = document.getElementById('insumoCategoria').value;
+            const unidade = document.getElementById('insumoUnidade').value;
+            const preco = parseFloat(document.getElementById('insumoPreco').value);
+            const estoque = parseFloat(document.getElementById('insumoQtdEstoque').value) || 0;
+            const minimo = parseFloat(document.getElementById('insumoMinimo').value) || 0;
+
+            if(!nome || isNaN(preco) || preco <= 0) return showToast('Preencha o nome e um preço de custo válido.', 'warning');
+
+            if(id) {
+                await fetch(`/api/web/insumos/${id}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ nome, categoria, unidade, precoCusto: preco, quantidadeEstoque: estoque, estoqueMinimo: minimo })
+                });
+                showToast('Insumo atualizado com sucesso!', 'success');
+            } else {
+                const res = await fetch('/api/web/insumos', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ nome, categoria, unidade, precoCusto: preco })
+                });
+                const d = await res.json();
+                if(d.id) {
+                    await fetch(`/api/web/insumos/${d.id}/estoque`, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ quantidade: estoque, minimo: minimo })
+                    });
+                }
+                showToast('Insumo cadastrado com sucesso!', 'success');
+            }
+            limparFormInsumo();
+            carregarInsumos();
+        }
+
+        function abrirModalAjuste(id, tipo) {
+            const i = insumosCarregados.find(x => x.id === id);
+            if(!i) return;
+            document.getElementById('ajusteInsumoId').value = id;
+            document.getElementById('ajusteTipo').value = tipo;
+            document.getElementById('modalAjusteTitulo').innerText = tipo === 'entrada' ? '📥 Registrar Entrada no Estoque' : '📤 Registrar Saída do Estoque';
+            document.getElementById('ajusteInsumoNome').innerHTML = `Material: <b>${i.nome}</b> (Saldo atual: <b>${Number(i.quantidadeEstoque).toFixed(1)} ${i.unidade}</b>)`;
+            document.getElementById('ajusteQtd').value = '1';
+            document.getElementById('ajusteMotivo').value = '';
+            abrirModal('modalAjusteEstoque');
+        }
+
+        async function confirmarAjusteEstoque() {
+            const id = document.getElementById('ajusteInsumoId').value;
+            const tipo = document.getElementById('ajusteTipo').value;
+            const qtd = parseFloat(document.getElementById('ajusteQtd').value);
+            const motivo = document.getElementById('ajusteMotivo').value.trim() || `Ajuste manual (${tipo})`;
+            if(isNaN(qtd) || qtd <= 0) return showToast('Informe uma quantidade maior que zero.', 'warning');
+
+            await fetch(`/api/web/insumos/${id}/ajuste`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ tipo, quantidade: qtd, motivo })
+            });
+            fecharModal('modalAjusteEstoque');
+            showToast(tipo === 'entrada' ? `+${qtd} adicionado ao estoque!` : `-${qtd} baixado do estoque!`, 'success');
+            carregarInsumos();
+        }
+
+        function excluirInsumo(id, nome) {
+            pedirConfirmacao('Excluir Insumo', `Deseja remover "${nome}" do catálogo de insumos?`, async () => {
+                await fetch(`/api/web/insumos/${id}`, { method: 'DELETE' });
+                showToast('Insumo excluído.', 'success');
+                carregarInsumos();
+            });
+        }
+
+        // ================= CRUD DE PADRÕES =================
         async function carregarPadroesCrud() {
             const container = document.getElementById('listaPadroesContainer');
             try {
@@ -649,7 +1494,7 @@
                 padroesCarregados = Array.isArray(padroes) ? padroes : [];
 
                 if(padroesCarregados.length === 0) {
-                    container.innerHTML = '<p style="text-align:center; color:var(--text-muted); padding:20px;">Nenhum padrão cadastrado ainda. Clique em "➕ Novo Padrão" para cadastrar.</p>';
+                    container.innerHTML = '<p style="text-align:center; color:var(--text-muted); padding:20px;">Nenhum padrão cadastrado. Clique em "➕ Novo Padrão".</p>';
                     return;
                 }
 
@@ -668,15 +1513,12 @@
                         </div>
                         <div class="padrao-conteudo">${p.conteudo}</div>
                         <div class="padrao-actions">
-                            <button onclick="editarPadrao('${p.id}')" style="background:none; border:1px solid var(--border); color:var(--text); padding:4px 10px; font-size:11.5px;">✏️ Editar</button>
-                            <button onclick="excluirPadrao('${p.id}')" style="background:none; border:1px solid var(--danger); color:var(--danger); padding:4px 10px; font-size:11.5px;">🗑️ Excluir</button>
+                            <button class="btn-outline btn-sm" onclick="editarPadrao('${p.id}')">✏️ Editar</button>
+                            <button class="btn-danger-outline btn-sm" onclick="excluirPadrao('${p.id}', '${p.titulo.replace(/'/g, "\\'")}')">🗑️ Excluir</button>
                         </div>
                     </div>
                 `).join('');
-
-            } catch(e) {
-                container.innerHTML = '<p style="color:var(--danger); text-align:center;">Erro ao carregar padrões: ' + e + '</p>';
-            }
+            } catch(e) { container.innerHTML = '<p style="color:var(--danger); text-align:center;">Erro ao carregar padrões.</p>'; }
         }
 
         function abrirModalPadrao() {
@@ -688,10 +1530,7 @@
             document.getElementById('formPadraoTitulo').innerText = '➕ Cadastrar Novo Padrão';
             document.getElementById('formPadraoContainer').style.display = 'block';
         }
-
-        function fecharModalPadrao() {
-            document.getElementById('formPadraoContainer').style.display = 'none';
-        }
+        function fecharModalPadrao() { document.getElementById('formPadraoContainer').style.display = 'none'; }
 
         function editarPadrao(id) {
             const p = padroesCarregados.find(x => x.id === id);
@@ -712,54 +1551,35 @@
             const categoria = document.getElementById('padraoInputCategoria').value;
             const conteudo = document.getElementById('padraoInputConteudo').value.trim();
             const ativo = document.getElementById('padraoInputAtivo').checked;
+            if(!titulo || !conteudo) return showToast('Título e conteúdo são obrigatórios.', 'warning');
 
-            if(!titulo || !conteudo) return alert('Título e conteúdo são obrigatórios.');
-
-            try {
-                if(id) {
-                    await fetch(`/api/web/padroes/${id}`, {
-                        method: 'PUT',
-                        headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({ titulo, categoria, conteudo, ativo })
-                    });
-                } else {
-                    await fetch('/api/web/padroes', {
-                        method: 'POST',
-                        headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({ titulo, categoria, conteudo, ativo })
-                    });
-                }
-                fecharModalPadrao();
-                carregarPadroesCrud();
-            } catch(e) {
-                alert('Erro ao salvar padrão: ' + e);
-            }
+            await fetch(id ? `/api/web/padroes/${id}` : '/api/web/padroes', {
+                method: id ? 'PUT' : 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ titulo, categoria, conteudo, ativo })
+            });
+            fecharModalPadrao();
+            showToast('Padrão salvo com sucesso!', 'success');
+            carregarPadroesCrud();
         }
 
         async function toggleAtivoPadrao(id, ativo) {
-            try {
-                await fetch(`/api/web/padroes/${id}/toggle`, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ ativo })
-                });
-                carregarPadroesCrud();
-            } catch(e) {
-                alert('Erro ao alterar status do padrão: ' + e);
-            }
+            await fetch(`/api/web/padroes/${id}/toggle`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ ativo })
+            });
+            carregarPadroesCrud();
         }
 
-        async function excluirPadrao(id) {
-            if(!confirm('Tem certeza que deseja excluir este padrão?')) return;
-            try {
+        function excluirPadrao(id, titulo) {
+            pedirConfirmacao('Excluir Padrão', `Deseja excluir o padrão "${titulo}"?`, async () => {
                 await fetch(`/api/web/padroes/${id}`, { method: 'DELETE' });
+                showToast('Padrão excluído.', 'success');
                 carregarPadroesCrud();
-            } catch(e) {
-                alert('Erro ao excluir padrão: ' + e);
-            }
+            });
         }
 
-        // Gravar áudio no padrão
         async function toggleAudioPadrao() {
             const btn = document.getElementById('btnMicPadrao');
             if(!gravando) {
@@ -780,16 +1600,14 @@
                                 const campo = document.getElementById('padraoInputConteudo');
                                 campo.value = (campo.value ? campo.value + '\n' : '') + data.texto;
                             }
-                        } catch(err) {}
-                        btn.innerText = '🎙️ Falar Padrão (Groq)';
+                        } catch {}
+                        btn.innerText = '🎙️ Ditar por Voz';
                     };
                     mediaRecorder.start();
                     gravando = true;
                     btn.classList.add('recording');
-                    btn.innerText = '⏹️ Parar Gravação';
-                } catch(e) {
-                    alert('Permissão de microfone necessária: ' + e);
-                }
+                    btn.innerText = '⏹️ Parar';
+                } catch { showToast('Permissão de microfone necessária.', 'error'); }
             } else {
                 mediaRecorder.stop();
                 gravando = false;
@@ -797,176 +1615,104 @@
             }
         }
 
-        // ================= ESTEIRA & DASHBOARD =================
-        async function carregarDashboard() {
+        // ================= CONFIGURAÇÕES WHITE-LABEL & SIMULADOR =================
+        async function carregarConfigOficina() {
             try {
-                const res = await fetch('/api/web/dashboard');
-                const d = await res.json();
-                document.getElementById('dashTotalOrcamentos').innerText = d.totalOrcamentos || d.total_orcamentos || 0;
-                document.getElementById('dashFaturamento').innerText = 'R$ ' + Number(d.faturamentoEstimado || d.faturamento_estimado || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2});
-                document.getElementById('dashLucro').innerText = 'R$ ' + Number(d.lucroEstimado || d.lucro_estimado || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2});
-
-                const resOrcs = await fetch('/api/web/orcamentos');
-                const orcs = await resOrcs.json();
-
-                const tbody = document.querySelector('#tabelaUltimosOrcamentos tbody');
-                tbody.innerHTML = '';
-                if(!orcs || orcs.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Nenhum orçamento encontrado.</td></tr>';
-                    return;
+                const res = await fetch('/api/web/oficina');
+                if(!res.ok) return;
+                const o = await res.json();
+                const nome = o.nome || 'Marcenaria Pro ERP';
+                document.getElementById('headerBrandName').innerText = '📐 ' + nome;
+                document.title = `${nome} • ERP & Assistente IA`;
+                if(o.logoUrl) {
+                    const img = document.getElementById('headerLogoImg');
+                    img.src = o.logoUrl;
+                    img.style.display = 'block';
+                } else {
+                    document.getElementById('headerLogoImg').style.display = 'none';
                 }
-                
-                orcs.forEach(o => {
-                    const tr = document.createElement('tr');
-                    const dt = new Date(o.criadoEm || o.criado_em).toLocaleDateString('pt-BR');
-                    
-                    let badgeClass = 'badge';
-                    if(o.status === 'aprovado') badgeClass = 'badge-purple';
-                    else if(o.status === 'em_producao') badgeClass = 'badge-primary';
-                    else if(o.status === 'pronto' || o.status === 'entregue') badgeClass = 'badge';
-                    else if(o.status === 'cancelado') badgeClass = 'badge-danger';
-                    else badgeClass = 'badge-warning';
-
-                    tr.innerHTML = `
-                        <td><b>#${o.numero}</b></td>
-                        <td>${o.clienteNome || o.cliente_nome}</td>
-                        <td>${dt}</td>
-                        <td><b>R$ ${Number(o.precoFinal || o.preco_final || 0).toFixed(2)}</b></td>
-                        <td><span class="${badgeClass}">${(o.status || '').toUpperCase()}</span></td>
-                        <td>
-                            <select onchange="alterarStatus('${o.id}', this.value)" style="padding:4px 8px; font-size:11.5px; margin:0;">
-                                <option value="" disabled selected>Alterar...</option>
-                                <option value="enviado">Enviado</option>
-                                <option value="aprovado">Aprovado (Baixa Estoque)</option>
-                                <option value="em_producao">Em Produção</option>
-                                <option value="pronto">Pronto</option>
-                                <option value="entregue">Entregue</option>
-                                <option value="cancelado">Cancelado</option>
-                            </select>
-                        </td>
-                        <td style="display:flex; gap:6px; flex-wrap:wrap;">
-                            <a href="/api/web/pdf/${o.id}" target="_blank" style="text-decoration:none;"><button style="width:auto; padding:4px 8px; font-size:11px;">📄 PDF</button></a>
-                            <a href="/api/web/orcamentos/${o.id}/ordem-servico" target="_blank" style="text-decoration:none;"><button style="width:auto; padding:4px 8px; font-size:11px; background:#1E293B;">🔨 Ficha OS</button></a>
-                            <button onclick="copiarPedidoMadeireira('${o.id}')" style="width:auto; padding:4px 8px; font-size:11px; background:var(--accent);">📋 Compras</button>
-                        </td>
-                    `;
-                    tbody.appendChild(tr);
-                });
-            } catch (e) {
-                console.error('Erro dashboard:', e);
-            }
-        }
-
-        async function alterarStatus(id, novoStatus) {
-            try {
-                const res = await fetch(`/api/web/orcamentos/${id}/status`, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ status: novoStatus })
-                });
-                const d = await res.json();
-                if(d.aviso) alert(d.aviso);
-                carregarDashboard();
-                carregarInsumos();
-            } catch (e) {
-                alert('Erro ao alterar status: ' + e);
-            }
-        }
-
-        async function copiarPedidoMadeireira(orcId) {
-            if(!orcId) return alert('Selecione ou gere um orçamento primeiro.');
-            try {
-                const res = await fetch(`/api/web/orcamentos/${orcId}/madeireira`);
-                const d = await res.json();
-                if(d.texto) {
-                    await navigator.clipboard.writeText(d.texto);
-                    alert('📋 Lista de compras copiada para a área de transferência! Cole direto no WhatsApp do vendedor da madeireira.');
-                }
-            } catch (e) {
-                alert('Falha ao obter lista da madeireira: ' + e);
-            }
-        }
-
-        // ================= ESTOQUE & INSUMOS =================
-        async function carregarInsumos() {
-            try {
-                const res = await fetch('/api/web/insumos');
-                const dados = await res.json();
-                const tbody = document.querySelector('#tabelaInsumos tbody');
-                tbody.innerHTML = '';
-                if(!dados || !Array.isArray(dados) || dados.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Nenhum insumo cadastrado.</td></tr>';
-                    return;
+                if(o.corPrimaria) {
+                    document.getElementById('cfgCorPrimaria').value = o.corPrimaria;
+                    aplicarCorMarca(o.corPrimaria);
                 }
 
-                let alertas = 0;
-                dados.forEach(i => {
-                    const preco = i.precoCusto ?? i.preco_custo ?? 0;
-                    const estoque = i.quantidadeEstoque ?? i.quantidade_estoque ?? 0;
-                    const minimo = i.estoqueMinimo ?? i.estoque_minimo ?? 0;
-                    
-                    const isAlerta = (estoque <= minimo && minimo > 0);
-                    if(isAlerta) alertas++;
+                document.getElementById('cfgNome').value = o.nome || '';
+                document.getElementById('cfgContato').value = o.contato || '';
+                document.getElementById('cfgLogoUrl').value = o.logoUrl || '';
+                document.getElementById('cfgDiaria').value = o.valorDiariaOficina ?? 400;
+                document.getElementById('cfgMargem').value = o.margemLucroPercentual ?? 30;
+                document.getElementById('cfgTaxas').value = o.taxasPercentual ?? 5;
+                document.getElementById('cfgAproveitamento').value = o.aproveitamentoChapaPct ?? 80;
+                document.getElementById('cfgPerdaFita').value = o.perdaFitaPercentual ?? 10;
+                document.getElementById('cfgPrazo').value = o.prazoPadraoDias ?? 20;
+                document.getElementById('cfgPagamento').value = o.condicoesPagamento || '';
+            } catch {}
+        }
 
-                    const tr = document.createElement('tr');
-                    tr.innerHTML = `
-                        <td><b>${i.nome}</b></td>
-                        <td><span class="badge-primary">${i.categoria}</span></td>
-                        <td>R$ ${Number(preco).toFixed(2)}</td>
-                        <td><b>${Number(estoque).toFixed(1)} ${i.unidade}</b></td>
-                        <td>${Number(minimo).toFixed(1)} ${i.unidade}</td>
-                        <td>${isAlerta ? '<span class="badge-danger">⚠️ REPOR</span>' : '<span class="badge">OK</span>'}</td>
-                    `;
-                    tbody.appendChild(tr);
-                });
-
-                const alertEl = document.getElementById('dashAlertasEstoque');
-                if(alertEl) alertEl.innerText = alertas;
-            } catch (e) {
-                console.error('Erro insumos:', e);
+        async function salvarConfigOficina() {
+            const payload = {
+                nome: document.getElementById('cfgNome').value.trim(),
+                contato: document.getElementById('cfgContato').value.trim(),
+                logoUrl: document.getElementById('cfgLogoUrl').value.trim(),
+                corPrimaria: document.getElementById('cfgCorPrimaria').value,
+                valorDiariaOficina: parseFloat(document.getElementById('cfgDiaria').value) || 400,
+                margemLucroPercentual: parseFloat(document.getElementById('cfgMargem').value) || 30,
+                taxasPercentual: parseFloat(document.getElementById('cfgTaxas').value) || 5,
+                aproveitamentoChapaPct: parseFloat(document.getElementById('cfgAproveitamento').value) || 80,
+                perdaFitaPercentual: parseFloat(document.getElementById('cfgPerdaFita').value) || 10,
+                prazoPadraoDias: parseInt(document.getElementById('cfgPrazo').value) || 20,
+                condicoesPagamento: document.getElementById('cfgPagamento').value.trim()
+            };
+            const res = await fetch('/api/web/oficina', {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            if(res.ok) {
+                showToast('✅ Identidade visual e parâmetros salvos!', 'success');
+                await carregarConfigOficina();
+                renderizarMensagensConversa();
+            } else {
+                showToast('Erro ao salvar configurações.', 'error');
             }
         }
 
-        async function cadastrarInsumoManual() {
-            const nome = document.getElementById('insumoNome').value.trim();
-            const categoria = document.getElementById('insumoCategoria').value;
-            const unidade = document.getElementById('insumoUnidade').value;
-            const preco = parseFloat(document.getElementById('insumoPreco').value);
-            const estoque = parseFloat(document.getElementById('insumoQtdEstoque').value) || 0;
-            const minimo = parseFloat(document.getElementById('insumoMinimo').value) || 0;
+        function simularChapa() {
+            const L = (parseFloat(document.getElementById('simLarg').value) || 0) / 100;
+            const A = (parseFloat(document.getElementById('simAlt').value) || 0) / 100;
+            const P = (parseFloat(document.getElementById('simProf').value) || 0) / 100;
+            const portas = parseInt(document.getElementById('simPortas').value) || 0;
+            const gav = parseInt(document.getElementById('simGavetas').value) || 0;
+            const prat = parseInt(document.getElementById('simPrat').value) || 0;
+            const aprov = (parseFloat(document.getElementById('cfgAproveitamento').value) || 80) / 100;
 
-            if(!nome || isNaN(preco) || preco <= 0) return alert('Preencha o nome e um preço válido.');
+            const areaCaixa = 2 * (A * P) + 2 * (L * P) + prat * (L * P);
+            const areaFrentes = (portas > 0 || gav > 0) ? (L * A) : 0;
+            const areaGavetas = gav * (2 * 0.15 * P + 2 * 0.15 * (L * 0.45));
+            const areaTotalMdf = areaCaixa + areaFrentes + areaGavetas;
+            const areaChapaBruta = 2.75 * 1.85;
+            const areaChapaUtil = areaChapaBruta * aprov;
+            const chapasInteiras = Math.max(1, Math.ceil(areaTotalMdf / areaChapaUtil));
+            const sobraM2 = (chapasInteiras * areaChapaUtil) - areaTotalMdf;
 
-            try {
-                const res = await fetch('/api/web/insumos', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ nome, categoria, unidade, precoCusto: preco })
-                });
-                const d = await res.json();
-                if(d.id && (estoque > 0 || minimo > 0)) {
-                    await fetch(`/api/web/insumos/${d.id}/estoque`, {
-                        method: 'POST',
-                        headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({ quantidade: estoque, minimo: minimo })
-                    });
-                }
-                alert('✅ Insumo cadastrado com sucesso!');
-                document.getElementById('insumoNome').value = '';
-                document.getElementById('insumoPreco').value = '';
-                document.getElementById('insumoQtdEstoque').value = '';
-                document.getElementById('insumoMinimo').value = '';
-                carregarInsumos();
-            } catch (e) {
-                alert('Falha ao salvar: ' + e);
-            }
+            document.getElementById('simResultado').innerText =
+                `📏 Área calculada de MDF 15/18mm: ${areaTotalMdf.toFixed(2)} m²\n` +
+                `🪵 Chapa 2,75 × 1,85m (5,09 m² brutos → ${areaChapaUtil.toFixed(2)} m² úteis a ${(aprov*100).toFixed(0)}%)\n` +
+                `✅ Chapas necessárias: ${chapasInteiras} chapa(s) inteira(s) | Sobra útil estimada: ${sobraM2.toFixed(2)} m²`;
         }
 
-        window.onload = () => {
+        window.onload = async () => {
             initTheme();
+            const origin = window.location.origin;
+            document.getElementById('webhookUrlPreview').innerText = `${origin}/webhook/whatsapp`;
+            document.getElementById('mcpSnippet').innerText =
+                `URL: ${origin}/mcp\nHeader: Authorization: Bearer SEU_MCP_API_KEY\nFerramentas: criar_orcamento, listar_insumos, ajustar_estoque_insumo, alterar_status_orcamento, obter_pedido_madeireira, obter_diretrizes_oficina, atualizar_diretrizes_oficina`;
+            await carregarConfigOficina();
+            carregarConversasStorage();
             carregarInsumos();
             carregarDashboard();
             carregarPadroesCrud();
+            testarConexaoIa(false);
         };
     </script>
 </body>

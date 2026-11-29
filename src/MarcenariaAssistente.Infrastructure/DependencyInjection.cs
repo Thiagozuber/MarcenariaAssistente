@@ -27,6 +27,8 @@ public static class DependencyInjection
         {
             http.BaseAddress = new Uri("https://api.groq.com/");
             http.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GroqOptions>>().Value.TimeoutSegundos);
+            http.DefaultRequestVersion = System.Net.HttpVersion.Version11;
+            http.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact;
         });
 
         services.AddHttpClient<IRepositorio, SupabaseRepositorio>((sp, http) =>
@@ -43,6 +45,8 @@ public static class DependencyInjection
         {
             http.BaseAddress = new Uri("https://generativelanguage.googleapis.com/");
             http.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSegundos);
+            http.DefaultRequestVersion = System.Net.HttpVersion.Version11;
+            http.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact;
         });
         services.AddHttpClient<IBaixadorLogo, BaixadorLogo>(http => http.Timeout = TimeSpan.FromSeconds(10));
         services.AddSingleton<IGeradorPdf, QuestPdfGerador>();

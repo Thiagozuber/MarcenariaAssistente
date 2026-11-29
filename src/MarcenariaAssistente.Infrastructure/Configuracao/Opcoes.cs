@@ -14,7 +14,7 @@ public sealed class GeminiOptions
 {
     public const string Secao = "Gemini";
     [Required] public string ApiKey { get; set; } = "";
-    public string Modelo { get; set; } = "gemini-2.0-flash";
+    public string Modelo { get; set; } = "";
     [Range(5, 120)] public int TimeoutSegundos { get; set; } = 60;
 }
 
@@ -22,8 +22,8 @@ public sealed class GroqOptions
 {
     public const string Secao = "Groq";
     public string? ApiKey { get; set; }
-    public string ModeloAudio { get; set; } = "whisper-large-v3";
-    public string ModeloTexto { get; set; } = "llama-3.3-70b-versatile";
+    public string ModeloAudio { get; set; } = "whisper-large-v3-turbo";
+    public string ModeloTexto { get; set; } = "";
     [Range(2, 60)] public int TimeoutSegundos { get; set; } = 15;
 }
 
