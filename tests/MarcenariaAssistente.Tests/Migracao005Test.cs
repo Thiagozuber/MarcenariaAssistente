@@ -26,6 +26,10 @@ create table if not exists public.oficinas_padroes (
 );
 alter table public.oficinas_padroes enable row level security;
 alter table public.oficinas add column if not exists cor_primaria text not null default '#1976D2';
+alter table public.oficinas add column if not exists keepalive_ativo boolean not null default false;
+alter table public.oficinas add column if not exists keepalive_inicio text not null default '09:00';
+alter table public.oficinas add column if not exists keepalive_fim text not null default '17:00';
+alter table public.oficinas add column if not exists keepalive_dias text not null default '1,2,3,4,5';
 update public.oficinas_padroes set conteudo = replace(conteudo, 'DA OFICINA DANIEL SOB MEDIDA', 'DA OFICINA') where conteudo like '%DANIEL%';
 ";
         await cmd.ExecuteNonQueryAsync();

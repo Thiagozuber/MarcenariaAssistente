@@ -167,6 +167,9 @@
     </style>
 </head>
 <body>
+    <div id="coldStartBanner" style="display:none; background:#FEF3C7; color:#92400E; text-align:center; padding:10px 16px; font-size:13px; font-weight:600; border-bottom:1px solid #FDE68A;">
+        ☕ Acordando o servidor da oficina... isso pode levar ~30 a 45 segundos no primeiro acesso do dia.
+    </div>
     <div class="toast-container" id="toastContainer"></div>
 
     <div class="container">
@@ -471,6 +474,19 @@
                     </div>
                     <label class="field-label">Condições de Pagamento (exibidas no PDF do cliente):</label>
                     <input type="text" id="cfgPagamento" placeholder="50% de entrada no fechamento e 50% na entrega/instalação.">
+
+                    <div style="background:var(--box-bg); border:1px solid var(--border); border-radius:10px; padding:12px; margin:10px 0 12px 0;">
+                        <label style="font-size:13px; display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:8px;">
+                            <input type="checkbox" id="cfgKeepaliveAtivo" onchange="atualizarResumoKeepalive()" style="width:auto; margin:0;">
+                            <b>⚡ Keep-Alive no horário comercial (ping /health — padrão desativado)</b>
+                        </label>
+                        <div class="form-row-2" id="cfgKeepaliveHorarios">
+                            <div><label class="field-label">Início (horário comercial):</label><input type="time" id="cfgKeepaliveInicio" value="09:00" onchange="atualizarResumoKeepalive()" style="margin-bottom:4px;"></div>
+                            <div><label class="field-label">Fim (horário comercial):</label><input type="time" id="cfgKeepaliveFim" value="17:00" onchange="atualizarResumoKeepalive()" style="margin-bottom:4px;"></div>
+                        </div>
+                        <div id="cfgKeepaliveResumo" style="font-size:11.5px; color:var(--text-muted); margin-top:4px;"></div>
+                    </div>
+
                     <button onclick="salvarConfigOficina()" style="width:100%;">💾 Salvar Identidade Visual & Parâmetros</button>
                 </div>
 
@@ -583,6 +599,26 @@
     </div>
 
     <script>
+        // Banner amigável caso o servidor no Render Free esteja acordando (> 3.5s)
+        const _origFetch = window.fetch.bind(window);
+        let _reqsLentos = 0;
+        window.fetch = async (...args) => {
+            const timer = setTimeout(() => {
+                _reqsLentos++;
+                const b = document.getElementById('coldStartBanner');
+                if(b) b.style.display = 'block';
+            }, 3500);
+            try { return await _origFetch(...args); }
+            finally {
+                clearTimeout(timer);
+                if(_reqsLentos > 0) _reqsLentos--;
+                if(_reqsLentos === 0) {
+                    const b = document.getElementById('coldStartBanner');
+                    if(b) b.style.display = 'none';
+                }
+            }
+        };
+
         let arquivoAnexoSelecionado = null;
         let gravando = false;
         let mediaRecorder = null;
@@ -1646,7 +1682,27 @@
                 document.getElementById('cfgPerdaFita').value = o.perdaFitaPercentual ?? 10;
                 document.getElementById('cfgPrazo').value = o.prazoPadraoDias ?? 20;
                 document.getElementById('cfgPagamento').value = o.condicoesPagamento || '';
+                document.getElementById('cfgKeepaliveAtivo').checked = Boolean(o.keepaliveAtivo);
+                document.getElementById('cfgKeepaliveInicio').value = o.keepaliveInicio || '09:00';
+                document.getElementById('cfgKeepaliveFim').value = o.keepaliveFim || '17:00';
+                atualizarResumoKeepalive();
             } catch {}
+        }
+
+        function atualizarResumoKeepalive() {
+            const ativo = document.getElementById('cfgKeepaliveAtivo').checked;
+            const ini = document.getElementById('cfgKeepaliveInicio').value || '09:00';
+            const fim = document.getElementById('cfgKeepaliveFim').value || '17:00';
+            const el = document.getElementById('cfgKeepaliveResumo');
+            if(!ativo) {
+                el.innerText = '💤 Desativado (0h extras/mês): o servidor hiberna sem uso e acorda sob demanda (~35s no primeiro acesso).';
+                return;
+            }
+            const [hi, mi] = ini.split(':').map(Number);
+            const [hf, mf] = fim.split(':').map(Number);
+            const horasDia = Math.max(0, (hf + mf/60) - (hi + mi/60));
+            const horasMes = Math.round(horasDia * 22);
+            el.innerText = `⏰ Janela ativa Seg–Sex das ${ini} às ${fim} (~${horasMes}h/mês). Aponte um cron gratuito para ${window.location.origin}/health nessa janela.`;
         }
 
         async function salvarConfigOficina() {
@@ -1661,7 +1717,11 @@
                 aproveitamentoChapaPct: parseFloat(document.getElementById('cfgAproveitamento').value) || 80,
                 perdaFitaPercentual: parseFloat(document.getElementById('cfgPerdaFita').value) || 10,
                 prazoPadraoDias: parseInt(document.getElementById('cfgPrazo').value) || 20,
-                condicoesPagamento: document.getElementById('cfgPagamento').value.trim()
+                condicoesPagamento: document.getElementById('cfgPagamento').value.trim(),
+                keepaliveAtivo: document.getElementById('cfgKeepaliveAtivo').checked,
+                keepaliveInicio: document.getElementById('cfgKeepaliveInicio').value || '09:00',
+                keepaliveFim: document.getElementById('cfgKeepaliveFim').value || '17:00',
+                keepaliveDias: '1,2,3,4,5'
             };
             const res = await fetch('/api/web/oficina', {
                 method: 'PUT',

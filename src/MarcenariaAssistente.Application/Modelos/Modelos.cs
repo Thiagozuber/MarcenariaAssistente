@@ -46,6 +46,10 @@ public sealed record Oficina
     public string CondicoesPagamento { get; init; } = "";
     public int ValidadeOrcamentoDias { get; init; }
     public string? DiretrizesIa { get; init; }
+    public bool KeepaliveAtivo { get; init; }
+    public string KeepaliveInicio { get; init; } = "09:00";
+    public string KeepaliveFim { get; init; } = "17:00";
+    public string KeepaliveDias { get; init; } = "1,2,3,4,5";
 
     public ParametrosPrecificacao Parametros() => new()
     {

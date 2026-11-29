@@ -569,6 +569,10 @@ app.MapPut("/api/web/oficina", async (HttpContext ctx, IRepositorio repo, IOptio
     if (j?["logoUrl"] is { } l) campos["logo_url"] = l.GetValue<string?>()?.Trim();
     if (j?["corPrimaria"]?.GetValue<string>() is { Length: 7 } cor && cor.StartsWith('#')) campos["cor_primaria"] = cor;
     if (j?["condicoesPagamento"]?.GetValue<string>() is { Length: > 0 } cp) campos["condicoes_pagamento"] = cp.Trim();
+    if (j?["keepaliveAtivo"] is { } ka) campos["keepalive_ativo"] = ka.GetValue<bool>();
+    if (j?["keepaliveInicio"]?.GetValue<string>() is { Length: 5 } ki) campos["keepalive_inicio"] = ki;
+    if (j?["keepaliveFim"]?.GetValue<string>() is { Length: 5 } kf) campos["keepalive_fim"] = kf;
+    if (j?["keepaliveDias"]?.GetValue<string>() is { Length: > 0 } kd) campos["keepalive_dias"] = kd;
     if (campos.Count == 0) return Results.BadRequest(new { erro = "Nada para atualizar." });
     await repo.AtualizarOficinaAsync(ofc.Value.Id ?? Guid.Empty, campos, ct);
     return Results.Ok(new { status = "atualizado" });

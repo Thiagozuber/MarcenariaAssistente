@@ -64,6 +64,18 @@ public sealed class TelegramWorker(
             }
             await tg.DigitandoAsync(msg.ChatId, ct);
 
+            // Aviso imediato para o marceneiro saber que o bot acordou e já está trabalhando
+            if (u.CallbackQuery is null && (msg.Texto is null || !msg.Texto.TrimStart().StartsWith('/')))
+            {
+                var avisoRapido = msg.Anexo switch
+                {
+                    TipoAnexo.Audio => "🎙️ Recebi seu áudio, estou transcrevendo e calculando...",
+                    TipoAnexo.Pdf or TipoAnexo.Imagem => "📄 Recebi seu arquivo, estou analisando os dados...",
+                    _ => "⏳ Recebi seu pedido, já estou calculando..."
+                };
+                try { await tg.EnviarAsync(msg.ChatId, RespostaSaida.Texto(avisoRapido), ct); } catch { }
+            }
+
             using var scope = scopes.CreateScope();
             var conversa = scope.ServiceProvider.GetRequiredService<ConversaService>();
             foreach (var r in await conversa.ProcessarAsync(msg, ct)) await tg.EnviarAsync(msg.ChatId, r, ct);
