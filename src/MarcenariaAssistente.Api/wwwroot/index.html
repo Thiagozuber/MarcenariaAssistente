@@ -1154,7 +1154,7 @@
                     tbUsuarios.innerHTML = usuarios.map(u => {
                         const ehProprio = usuarioLogadoAtual && usuarioLogadoAtual.id === u.id;
                         const statusBadge = u.ativo ? '<span class="badge">Ativo</span>' : '<span class="badge-danger">Bloqueado</span>';
-                        const papelBadge = u.papel === 'admin_oficina' || u.papel === 'super_admin'
+                        const papelBadge = u.papel === 'admin_oficina' || u.papel === 'admin_master' || u.papel === 'super_admin'
                             ? `<span class="badge-purple">${escapeHtml(u.papel)}</span>`
                             : `<span class="badge-primary">${escapeHtml(u.papel)}</span>`;
                         const btnAcao = ehProprio
@@ -1254,7 +1254,7 @@
                     document.getElementById('login-screen').classList.add('hidden');
                     document.getElementById('main-app').classList.remove('hidden');
 
-                    const ehAdmin = user.papel === 'admin_oficina' || user.papel === 'super_admin';
+                    const ehAdmin = user.papel === 'admin_oficina' || user.papel === 'admin_master' || user.papel === 'super_admin';
                     const btnTabConvites = document.getElementById('tabBtnConvites');
                     if (btnTabConvites) {
                         btnTabConvites.classList.toggle('hidden', !ehAdmin);

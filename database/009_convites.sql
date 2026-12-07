@@ -11,7 +11,7 @@ create table if not exists public.usuarios (
     nome          text not null,
     email         text not null unique,
     senha_hash    text not null,
-    papel         text not null default 'operador' check (papel in ('super_admin', 'admin_oficina', 'operador')),
+    papel         text not null default 'operador' check (papel in ('super_admin', 'admin_master', 'admin_oficina', 'operador')),
     ativo         boolean not null default true,
     criado_em     timestamptz not null default now(),
     atualizado_em timestamptz not null default now()

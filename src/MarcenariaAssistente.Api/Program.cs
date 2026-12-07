@@ -1018,9 +1018,9 @@ app.MapGet("/api/web/chat/mensagens/{conversaId:guid}", async (Guid conversaId, 
     return Results.Ok(mensagens);
 });
 
-// ---------------- Administração de Convites & Usuários (apenas admin_oficina / super_admin) ----------------
+// ---------------- Administração de Convites & Usuários (apenas admin_oficina / admin_master / super_admin) ----------------
 static bool EhAdmin(TenantContext tenant) =>
-    tenant.Usuario is { Papel: "admin_oficina" or "super_admin" };
+    tenant.Usuario is { Papel: "admin_oficina" or "admin_master" or "super_admin" };
 
 static string GerarCodigoConvite()
 {
