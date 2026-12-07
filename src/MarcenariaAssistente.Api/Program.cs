@@ -67,6 +67,8 @@ app.Use(async (ctx, next) =>
     if (path == "/" ||
         path.StartsWith("/health", StringComparison.OrdinalIgnoreCase) ||
         path.Equals("/api/auth/login", StringComparison.OrdinalIgnoreCase) ||
+        path.Equals("/api/auth/esqueci-senha", StringComparison.OrdinalIgnoreCase) ||
+        path.Equals("/api/auth/redefinir-senha", StringComparison.OrdinalIgnoreCase) ||
         path.Equals("/api/auth/cadastrar-teste", StringComparison.OrdinalIgnoreCase) ||
         path.Equals("/api/auth/convite/validar", StringComparison.OrdinalIgnoreCase) ||
         path.Equals("/api/auth/cadastrar-convite", StringComparison.OrdinalIgnoreCase) ||
@@ -303,6 +305,67 @@ app.MapPost("/api/auth/logout", (HttpContext ctx) =>
 app.MapGet("/api/auth/me", (TenantContext tenant) =>
     tenant.Usuario is not null ? Results.Ok(tenant.Usuario) : Results.Unauthorized());
 
+static string GerarTokenResetSenha()
+{
+    var bytes = RandomNumberGenerator.GetBytes(32);
+    return Convert.ToBase64String(bytes).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+}
+
+static string HashTokenSha256(string token)
+{
+    var hash = SHA256.HashData(Encoding.UTF8.GetBytes(token.Trim()));
+    return Convert.ToHexString(hash);
+}
+
+app.MapPost("/api/auth/esqueci-senha", async (HttpContext ctx, IRepositorio repo, ILogger<Program> log, CancellationToken ct) =>
+{
+    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var email = json?["email"]?.GetValue<string>()?.Trim().ToLowerInvariant() ?? "";
+    if (string.IsNullOrWhiteSpace(email))
+        return Results.BadRequest(new { erro = "Informe seu e-mail cadastrado." });
+
+    var usuario = await repo.ObterUsuarioPorEmailAsync(email, ct);
+    if (usuario is { Ativo: true })
+    {
+        var tokenPuro = GerarTokenResetSenha();
+        var tokenHash = HashTokenSha256(tokenPuro);
+        var expiraEm = DateTimeOffset.UtcNow.AddHours(1);
+        await repo.CriarResetSenhaAsync(usuario.Id, usuario.OficinaId, tokenHash, expiraEm, ct);
+        log.LogInformation("Token de redefinição de senha gerado para o usuário {UsuarioId} (expira em {ExpiraEm}).", usuario.Id, expiraEm);
+    }
+
+    return Results.Ok(new
+    {
+        mensagem = "Se o e-mail estiver ativo, a solicitação foi registrada. Peça ao administrador da sua oficina para gerar e enviar o link temporário de redefinição no seu WhatsApp."
+    });
+});
+
+app.MapPost("/api/auth/redefinir-senha", async (HttpContext ctx, IRepositorio repo, CancellationToken ct) =>
+{
+    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var token = json?["token"]?.GetValue<string>()?.Trim() ?? "";
+    var novaSenha = json?["novaSenha"]?.GetValue<string>() ?? "";
+
+    if (string.IsNullOrWhiteSpace(token))
+        return Results.BadRequest(new { erro = "Token de redefinição inválido ou ausente." });
+
+    if (novaSenha.Length < 6)
+        return Results.BadRequest(new { erro = "A nova senha deve ter pelo menos 6 caracteres." });
+
+    var tokenHash = HashTokenSha256(token);
+    var registro = await repo.ObterResetSenhaPorHashAsync(tokenHash, ct);
+    if (registro is null || registro.UsadoEm is not null || registro.ExpiraEm <= DateTimeOffset.UtcNow)
+        return Results.BadRequest(new { erro = "Link de redefinição inválido ou expirado. Solicite um novo ao administrador." });
+
+    var consumido = await repo.ConsumirResetSenhaAsync(registro.Id, ct);
+    if (!consumido)
+        return Results.Conflict(new { erro = "Este link já foi utilizado ou expirou." });
+
+    var novoHash = BCrypt.Net.BCrypt.HashPassword(novaSenha, workFactor: 11);
+    await repo.AtualizarSenhaAsync(registro.UsuarioId, novoHash, ct);
+    return Results.Ok(new { status = "senha_redefinida", mensagem = "Senha atualizada com sucesso! Faça login com sua nova senha." });
+});
+
 // Keep-alive (UptimeRobot / cron-job.org): barato, sem tocar no banco.
 app.MapGet("/health", () => Results.Ok(new { status = "ok", ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }));
 
@@ -324,9 +387,30 @@ app.MapPost("/api/web/insumos", async (HttpContext ctx, IRepositorio repo, Tenan
     var unidade = json?["unidade"]?.GetValue<string>() ?? "un";
     var preco = json?["precoCusto"]?.GetValue<decimal>() ?? json?["preco_custo"]?.GetValue<decimal>() ?? 0;
     var espessura = json?["espessuraMm"]?.GetValue<decimal?>();
+    var controlarEstoque = json?["controlarEstoque"]?.GetValue<bool>() ?? true;
+    var confirmarDuplicado = json?["confirmarDuplicado"]?.GetValue<bool>() ?? false;
 
     if (string.IsNullOrWhiteSpace(nome) || preco <= 0)
         return Results.BadRequest(new { erro = "Nome e preço de custo maior que zero são obrigatórios." });
+
+    if (!confirmarDuplicado)
+    {
+        var existentes = await repo.ListarInsumosAsync(tenant.OficinaId, ct);
+        var similares = existentes
+            .Where(x => Normalizador.EhSimilarInsumo(nome, categoria, x.Nome, x.Categoria))
+            .Take(5)
+            .Select(s => new { s.Id, s.Nome, s.Categoria, s.Unidade, s.PrecoCusto, s.QuantidadeEstoque })
+            .ToList();
+
+        if (similares.Count > 0)
+        {
+            return Results.Conflict(new
+            {
+                erro = "Já existe um insumo parecido cadastrado nesta categoria.",
+                similares
+            });
+        }
+    }
 
     var item = new ItemNotaFiscal
     {
@@ -339,6 +423,9 @@ app.MapPost("/api/web/insumos", async (HttpContext ctx, IRepositorio repo, Tenan
     };
 
     var id = await repo.UpsertInsumoAsync(tenant.OficinaId, item, "Cadastro Manual", "web_manual", ct);
+    if (!controlarEstoque)
+        await repo.AtualizarEstoqueInsumoAsync(tenant.OficinaId, id, 0, null, ct, controlarEstoque: false);
+
     return Results.Ok(new { id, status = "salvo" });
 });
 
@@ -355,18 +442,22 @@ app.MapPost("/api/web/insumos/audio", async (HttpRequest req, ITranscritorAudio 
     if (string.IsNullOrWhiteSpace(transcricao))
         return Results.BadRequest(new { erro = "Não foi possível transcrever o áudio." });
 
-    // Extrai insumos a partir do texto falado
+    // Extrai insumos a partir do texto falado e retorna PRÉVIA para confirmação antes de gravar
     var extraida = await ia.ExtrairNotaFiscalAsync(Encoding.UTF8.GetBytes(transcricao), "text/plain", ct);
     if (!extraida.EhNotaFiscal || extraida.Itens.Count == 0)
     {
-        return Results.Ok(new { transcricao, itens = new List<object>(), aviso = "Áudio transcrito: '" + transcricao + "'. Nenhum preço/item estruturado detectado com precisão." });
+        return Results.Ok(new { tipo = "aviso", transcricao, itens = new List<object>(), aviso = "Áudio transcrito: '" + transcricao + "'. Nenhum preço/item estruturado detectado com precisão." });
     }
 
-    foreach (var item in extraida.Itens)
+    return Results.Ok(new
     {
-        await repo.UpsertInsumoAsync(tenant.OficinaId, item, extraida.Fornecedor ?? "Áudio", "web_audio", ct);
-    }
-    return Results.Ok(new { transcricao, itens = extraida.Itens });
+        tipo = "nota_fiscal_revisao",
+        transcricao,
+        fornecedor = extraida.Fornecedor ?? "Áudio",
+        totalItens = extraida.Itens.Count,
+        itens = extraida.Itens,
+        mensagem = $"🎙️ Áudio lido ({extraida.Itens.Count} item(ns)). Confira os itens antes de confirmar no estoque."
+    });
 });
 
 app.MapPost("/api/web/audio-transcrever", async (HttpRequest req, ITranscritorAudio groq, CancellationToken ct) =>
@@ -389,14 +480,24 @@ app.MapGet("/api/web/orcamentos", async (IRepositorio repo, TenantContext tenant
 {
     var orcs = await repo.ListarOrcamentosAsync(tenant.OficinaId, 100, ct);
     var of = await repo.ObterOficinaAsync(tenant.OficinaId, ct);
+    var clientes = await repo.ListarClientesAsync(tenant.OficinaId, ct);
+    var clientesPorId = clientes.ToDictionary(c => c.Id);
+    var clientesPorNorm = clientes.GroupBy(c => c.NomeNormalizado).ToDictionary(g => g.Key, g => g.First());
+
     return Results.Ok(orcs.Select(o =>
     {
         var fin = OrcamentoService.CalcularFechamentoFinanceiro(o, of);
+        Cliente? cli = null;
+        if (o.ClienteId is { } cid) clientesPorId.TryGetValue(cid, out cli);
+        if (cli is null) clientesPorNorm.TryGetValue(Normalizador.Normalizar(o.ClienteNome), out cli);
+
         return new
         {
             id = o.Id,
             numero = o.Numero,
+            clienteId = cli?.Id ?? o.ClienteId,
             clienteNome = o.ClienteNome,
+            clienteWhatsapp = cli?.Whatsapp,
             ambiente = o.Projeto?.Ambiente ?? "Móveis sob medida",
             precoFinal = o.PrecoFinal,
             status = o.Status,
@@ -438,9 +539,60 @@ app.MapPost("/api/web/insumos/{id:guid}/estoque", async (Guid id, HttpContext ct
     var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
     var qtd = json?["quantidade"]?.GetValue<decimal>() ?? 0;
     var minimo = json?["minimo"]?.GetValue<decimal?>();
+    var controlarEstoque = json?["controlarEstoque"]?.GetValue<bool?>();
 
-    await repo.AtualizarEstoqueInsumoAsync(tenant.OficinaId, id, qtd, minimo, ct);
+    await repo.AtualizarEstoqueInsumoAsync(tenant.OficinaId, id, qtd, minimo, ct, controlarEstoque);
     return Results.Ok(new { status = "atualizado" });
+});
+
+app.MapPost("/api/web/insumos/mesclar", async (HttpContext ctx, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
+{
+    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    if (!Guid.TryParse(json?["principalId"]?.GetValue<string>(), out var principalId) ||
+        !Guid.TryParse(json?["duplicadoId"]?.GetValue<string>(), out var duplicadoId))
+    {
+        return Results.BadRequest(new { erro = "Informe principalId e duplicadoId válidos." });
+    }
+
+    try
+    {
+        await repo.MesclarInsumosAsync(tenant.OficinaId, principalId, duplicadoId, ct);
+        return Results.Ok(new { status = "mesclado", mensagem = "Insumos mesclados com sucesso!" });
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { erro = ex.Message });
+    }
+});
+
+app.MapGet("/api/web/estoque/movimentacoes", async (Guid? insumoId, int? limite, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
+{
+    var movs = await repo.ListarMovimentacoesEstoqueAsync(tenant.OficinaId, insumoId, limite ?? 80, ct);
+    var insumos = (await repo.ListarInsumosAsync(tenant.OficinaId, ct)).ToDictionary(i => i.Id);
+    var orcs = (await repo.ListarOrcamentosAsync(tenant.OficinaId, 100, ct)).ToDictionary(o => o.Id);
+
+    return Results.Ok(movs.Select(m =>
+    {
+        insumos.TryGetValue(m.InsumoId, out var ins);
+        OrcamentoSalvo? orc = null;
+        if (m.OrcamentoId is { } oid) orcs.TryGetValue(oid, out orc);
+        return new
+        {
+            id = m.Id,
+            insumoId = m.InsumoId,
+            insumoNome = ins?.Nome ?? "Insumo removido",
+            insumoUnidade = ins?.Unidade ?? "un",
+            orcamentoId = m.OrcamentoId,
+            orcamentoNumero = orc?.Numero,
+            orcamentoCliente = orc?.ClienteNome,
+            tipo = m.Tipo,
+            quantidade = m.Quantidade,
+            quantidadeAnterior = m.QuantidadeAnterior,
+            quantidadeAtual = m.QuantidadeAtual,
+            motivo = m.Motivo,
+            registradoEm = m.RegistradoEm
+        };
+    }));
 });
 
 app.MapGet("/api/web/dashboard", async (IRepositorio repo, TenantContext tenant, ILogger<Program> log, CancellationToken ct) =>
@@ -487,18 +639,6 @@ app.MapGet("/api/web/dashboard", async (IRepositorio repo, TenantContext tenant,
     });
 });
 
-app.MapPost("/api/web/operador", async (HttpContext ctx, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
-{
-    var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
-    var nome = json?["nome"]?.GetValue<string>() ?? "Operador";
-    var canal = json?["canal"]?.GetValue<string>() ?? "telegram";
-    var idExterno = json?["identificadorExterno"]?.GetValue<string>();
-
-    if (string.IsNullOrWhiteSpace(idExterno)) return Results.BadRequest(new { erro = "Identificador é obrigatório." });
-
-    return Results.Ok(new { status = "autorizado", identificador = idExterno });
-});
-
 app.MapPost("/api/web/orcamento", async (HttpContext ctx, OrcamentoService orcService, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
 {
     var json = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
@@ -513,17 +653,27 @@ app.MapPost("/api/web/orcamento", async (HttpContext ctx, OrcamentoService orcSe
     return Results.Ok(new { orcamentoId = orc.Id, numero = orc.Numero, resumo, precoFinal = orc.PrecoFinal });
 });
 
-app.MapGet("/api/web/pdf/{id:guid}", async (Guid id, OrcamentoService orcService, TenantContext tenant, CancellationToken ct) =>
+app.MapGet("/api/web/pdf/{id:guid}", async (Guid id, bool? inline, HttpContext ctx, OrcamentoService orcService, TenantContext tenant, CancellationToken ct) =>
 {
     var r = await orcService.GerarPdfClienteAsync(tenant.OficinaId, id, ct);
     if (r is null) return Results.NotFound();
+    if (inline == true)
+    {
+        ctx.Response.Headers.ContentDisposition = $"inline; filename=\"Orcamento-{r.Value.Orcamento.Numero}.pdf\"";
+        return Results.Bytes(r.Value.Pdf, "application/pdf");
+    }
     return Results.File(r.Value.Pdf, "application/pdf", $"Orcamento-{r.Value.Orcamento.Numero}.pdf");
 });
 
-app.MapGet("/api/web/orcamentos/{id:guid}/ordem-servico", async (Guid id, OrcamentoService orcService, TenantContext tenant, CancellationToken ct) =>
+app.MapGet("/api/web/orcamentos/{id:guid}/ordem-servico", async (Guid id, bool? inline, HttpContext ctx, OrcamentoService orcService, TenantContext tenant, CancellationToken ct) =>
 {
     var r = await orcService.GerarOrdemDeServicoPdfAsync(tenant.OficinaId, id, ct);
     if (r is null) return Results.NotFound();
+    if (inline == true)
+    {
+        ctx.Response.Headers.ContentDisposition = $"inline; filename=\"OrdemServico-{r.Value.Orcamento.Numero}.pdf\"";
+        return Results.Bytes(r.Value.Pdf, "application/pdf");
+    }
     return Results.File(r.Value.Pdf, "application/pdf", $"OrdemServico-{r.Value.Orcamento.Numero}.pdf");
 });
 
@@ -556,9 +706,29 @@ app.MapPost("/api/web/padroes", async (HttpContext ctx, IRepositorio repo, Tenan
     var categoria = json?["categoria"]?.GetValue<string>() ?? "geral";
     var conteudo = json?["conteudo"]?.GetValue<string>();
     var ativo = json?["ativo"]?.GetValue<bool>() ?? true;
+    var confirmarDuplicado = json?["confirmarDuplicado"]?.GetValue<bool>() ?? false;
 
     if (string.IsNullOrWhiteSpace(titulo) || string.IsNullOrWhiteSpace(conteudo))
         return Results.BadRequest(new { erro = "Título e conteúdo do padrão são obrigatórios." });
+
+    if (!confirmarDuplicado)
+    {
+        var existentes = await repo.ListarPadroesAsync(tenant.OficinaId, ct);
+        var similares = existentes
+            .Where(p => Normalizador.EhSimilarPadrao(titulo, p.Titulo))
+            .Take(5)
+            .Select(p => new { p.Id, p.Titulo, p.Categoria })
+            .ToList();
+
+        if (similares.Count > 0)
+        {
+            return Results.Conflict(new
+            {
+                erro = "Já existe um padrão construtivo com título parecido.",
+                similares
+            });
+        }
+    }
 
     var id = await repo.CriarPadraoAsync(tenant.OficinaId, titulo, categoria, conteudo, ativo, ct);
     return Results.Ok(new { id, mensagem = "Padrão criado com sucesso!" });
@@ -731,6 +901,32 @@ app.MapPost("/api/web/assistente", async (HttpRequest req, IAssistenteIa ia, ITr
             });
         }
 
+        if (intencao.Intencao == "lancamento_caixa")
+        {
+            var (cxExtraido, previaCx) = await assistenteErp.PrepararPreviaLancamentoCaixaAsync(tenant.OficinaId, textoComContexto, ct);
+            if (previaCx is null)
+            {
+                return Results.Ok(new
+                {
+                    tipo = "conversa",
+                    transcricao = transcricaoAudio,
+                    mensagem = cxExtraido.MensagemAoUsuario ?? "Informe o valor e a descrição para lançar no Caixa (ex.: 'Recebi R$ 900 da Maria Silva no PIX')."
+                });
+            }
+
+            var msgCx = previaCx.Tipo == "saida"
+                ? $"📤 Prévia de SAÍDA no Caixa ({Formatacao.Moeda(previaCx.Valor)}). Confira os dados abaixo — posso lançar?"
+                : $"📥 Prévia de ENTRADA no Caixa ({Formatacao.Moeda(previaCx.Valor)}). Confira os dados abaixo — posso lançar?";
+
+            return Results.Ok(new
+            {
+                tipo = "caixa_lancamento_previa",
+                previa = previaCx,
+                transcricao = transcricaoAudio,
+                mensagem = msgCx
+            });
+        }
+
         // 2. Orçamento / Conversa: simula o rascunho com dados reais (sem gravar no banco antes da confirmação!)
         var (pedido, previaOrc) = await orcService.SimularOrcamentoAsync(tenant.OficinaId, textoComContexto, null, null, ct);
         if (previaOrc is null)
@@ -834,7 +1030,8 @@ app.MapPut("/api/web/insumos/{id:guid}", async (Guid id, HttpContext ctx, IRepos
     var nome = j?["nome"]?.GetValue<string>();
     if (string.IsNullOrWhiteSpace(nome)) return Results.BadRequest();
     decimal Val(string k) => j?[k] is { } n ? n.GetValue<decimal>() : 0;
-    await repo.AtualizarInsumoAsync(tenant.OficinaId, id, nome, j?["categoria"]?.GetValue<string>() ?? "outros", j?["unidade"]?.GetValue<string>() ?? "un", Val("precoCusto"), Val("quantidadeEstoque"), Val("estoqueMinimo"), ct);
+    var controlarEstoque = j?["controlarEstoque"]?.GetValue<bool>() ?? true;
+    await repo.AtualizarInsumoAsync(tenant.OficinaId, id, nome, j?["categoria"]?.GetValue<string>() ?? "outros", j?["unidade"]?.GetValue<string>() ?? "un", Val("precoCusto"), Val("quantidadeEstoque"), Val("estoqueMinimo"), controlarEstoque, ct);
     return Results.Ok(new { status = "atualizado" });
 });
 
@@ -854,7 +1051,20 @@ app.MapPost("/api/web/insumos/{id:guid}/ajuste", async (Guid id, HttpContext ctx
 });
 
 app.MapGet("/api/web/oficina", async (IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
+    // [FUTURO - Item 2] Expor apenas flags/máscaras de chaves de IA por oficina (nunca o segredo em texto claro).
     Results.Ok(await repo.ObterOficinaAsync(tenant.OficinaId, ct)));
+
+app.MapGet("/api/web/canais/status", (IConfiguration config) =>
+{
+    var botUser = config["Telegram:BotUsername"]?.Trim().TrimStart('@');
+    return Results.Ok(new
+    {
+        telegramHabilitado,
+        telegramBotUsername = string.IsNullOrWhiteSpace(botUser) ? null : botUser,
+        mcpHabilitado,
+        whatsappWebhookPath = "/webhook/whatsapp"
+    });
+});
 
 app.MapPut("/api/web/oficina", async (HttpContext ctx, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
 {
@@ -1022,6 +1232,18 @@ app.MapGet("/api/web/chat/mensagens/{conversaId:guid}", async (Guid conversaId, 
 static bool EhAdmin(TenantContext tenant) =>
     tenant.Usuario is { Papel: "admin_oficina" or "admin_master" or "super_admin" };
 
+static bool EhSuperAdmin(TenantContext tenant) =>
+    tenant.Usuario is { Papel: "super_admin" or "admin_master" };
+
+app.MapGet("/api/web/superadmin/oficinas", async (IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
+{
+    if (!EhSuperAdmin(tenant))
+        return Results.Json(new { erro = "Acesso restrito ao Super Admin." }, statusCode: StatusCodes.Status403Forbidden);
+
+    var oficinas = await repo.ListarTodasOficinasAsync(ct);
+    return Results.Ok(oficinas);
+});
+
 static string GerarCodigoConvite()
 {
     const string alfabeto = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sem 0/O/1/I para evitar confusão de leitura
@@ -1085,6 +1307,9 @@ app.MapPost("/api/web/admin/convites", async (HttpContext ctx, IRepositorio repo
     if (tipoDestino is not ("mesma_oficina" or "nova_oficina"))
         tipoDestino = "mesma_oficina";
 
+    if (tipoDestino == "nova_oficina" && !EhSuperAdmin(tenant))
+        return Results.Json(new { erro = "Apenas o Super Admin pode emitir convites para criar novas oficinas." }, statusCode: StatusCodes.Status403Forbidden);
+
     if (papel is not ("admin_oficina" or "operador"))
         papel = "operador";
 
@@ -1138,6 +1363,284 @@ app.MapDelete("/api/web/admin/convites/{id:guid}", async (Guid id, IRepositorio 
     return Results.Ok(new { status = "revogado", id });
 });
 
+// ---------------- Clientes & Caixa (Fase 3) ----------------
+
+static bool StatusOrcamentoAprovado(string? status) =>
+    status is "aprovado" or "em_producao" or "pronto" or "entregue";
+
+app.MapGet("/api/web/clientes", async (IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
+{
+    var clientes = await repo.ListarClientesAsync(tenant.OficinaId, ct);
+    var orcs = await repo.ListarOrcamentosAsync(tenant.OficinaId, 100, ct);
+    var caixa = await repo.ListarCaixaAsync(tenant.OficinaId, null, null, "entrada", 500, ct);
+
+    var entradasPorOrc = caixa
+        .Where(m => m.OrcamentoId.HasValue)
+        .GroupBy(m => m.OrcamentoId!.Value)
+        .ToDictionary(g => g.Key, g => g.Sum(x => x.Valor));
+
+    var entradasDiretasPorCliente = caixa
+        .Where(m => !m.OrcamentoId.HasValue && m.ClienteId.HasValue)
+        .GroupBy(m => m.ClienteId!.Value)
+        .ToDictionary(g => g.Key, g => g.Sum(x => x.Valor));
+
+    return Results.Ok(clientes.Select(c =>
+    {
+        var orcsCli = orcs.Where(o =>
+            o.ClienteId == c.Id ||
+            (!o.ClienteId.HasValue && Normalizador.Normalizar(o.ClienteNome) == c.NomeNormalizado)).ToList();
+
+        var aprovados = orcsCli.Where(o => StatusOrcamentoAprovado(o.Status)).ToList();
+        var totalAprovado = aprovados.Sum(o => o.PrecoFinal);
+        var recebidoOrcs = aprovados.Sum(o => entradasPorOrc.GetValueOrDefault(o.Id, 0m));
+        var recebidoDireto = entradasDiretasPorCliente.GetValueOrDefault(c.Id, 0m);
+        var valorRecebido = Math.Round(recebidoOrcs + recebidoDireto, 2);
+        var faltaReceber = Math.Max(0m, Math.Round(totalAprovado - valorRecebido, 2));
+
+        return new
+        {
+            id = c.Id,
+            nome = c.Nome,
+            whatsapp = c.Whatsapp,
+            email = c.Email,
+            endereco = c.Endereco,
+            observacoes = c.Observacoes,
+            totalOrcamentos = orcsCli.Count,
+            totalAprovados = aprovados.Count,
+            valorAprovado = Math.Round(totalAprovado, 2),
+            valorRecebido,
+            faltaReceber,
+            criadoEm = c.CriadoEm
+        };
+    }));
+});
+
+app.MapGet("/api/web/clientes/{id:guid}/historico", async (Guid id, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
+{
+    var cliente = await repo.ObterClienteAsync(tenant.OficinaId, id, ct);
+    if (cliente is null) return Results.NotFound(new { erro = "Cliente não encontrado." });
+
+    var orcs = (await repo.ListarOrcamentosAsync(tenant.OficinaId, 100, ct))
+        .Where(o => o.ClienteId == cliente.Id || (!o.ClienteId.HasValue && Normalizador.Normalizar(o.ClienteNome) == cliente.NomeNormalizado))
+        .ToList();
+
+    var caixa = await repo.ListarCaixaAsync(tenant.OficinaId, null, null, null, 500, ct);
+    var orcIds = orcs.Select(o => o.Id).ToHashSet();
+    var movsCliente = caixa.Where(m => m.ClienteId == cliente.Id || (m.OrcamentoId.HasValue && orcIds.Contains(m.OrcamentoId.Value))).ToList();
+
+    var entradasPorOrc = movsCliente
+        .Where(m => m.Tipo == "entrada" && m.OrcamentoId.HasValue)
+        .GroupBy(m => m.OrcamentoId!.Value)
+        .ToDictionary(g => g.Key, g => g.Sum(x => x.Valor));
+
+    return Results.Ok(new
+    {
+        cliente,
+        orcamentos = orcs.Select(o =>
+        {
+            var recebido = entradasPorOrc.GetValueOrDefault(o.Id, 0m);
+            var falta = StatusOrcamentoAprovado(o.Status) ? Math.Max(0m, o.PrecoFinal - recebido) : 0m;
+            return new
+            {
+                id = o.Id,
+                numero = o.Numero,
+                ambiente = o.Projeto?.Ambiente ?? "Móveis sob medida",
+                precoFinal = o.PrecoFinal,
+                status = o.Status,
+                valorRecebido = Math.Round(recebido, 2),
+                faltaReceber = Math.Round(falta, 2),
+                criadoEm = o.CriadoEm
+            };
+        }),
+        pagamentos = movsCliente
+    });
+});
+
+app.MapPost("/api/web/clientes", async (HttpContext ctx, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
+{
+    var j = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var nome = j?["nome"]?.GetValue<string>()?.Trim() ?? "";
+    if (string.IsNullOrWhiteSpace(nome))
+        return Results.BadRequest(new { erro = "O nome do cliente é obrigatório." });
+
+    var norm = Normalizador.Normalizar(nome);
+    var existentes = await repo.ListarClientesAsync(tenant.OficinaId, ct);
+    if (existentes.Any(c => c.NomeNormalizado == norm))
+        return Results.Conflict(new { erro = $"Já existe um cliente cadastrado com o nome '{nome}'." });
+
+    var criado = await repo.CriarClienteAsync(
+        tenant.OficinaId,
+        nome,
+        j?["whatsapp"]?.GetValue<string>(),
+        j?["email"]?.GetValue<string>(),
+        j?["endereco"]?.GetValue<string>(),
+        j?["observacoes"]?.GetValue<string>(),
+        ct);
+
+    return Results.Ok(criado);
+});
+
+app.MapPut("/api/web/clientes/{id:guid}", async (Guid id, HttpContext ctx, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
+{
+    var j = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var nome = j?["nome"]?.GetValue<string>()?.Trim() ?? "";
+    if (string.IsNullOrWhiteSpace(nome))
+        return Results.BadRequest(new { erro = "O nome do cliente é obrigatório." });
+
+    var norm = Normalizador.Normalizar(nome);
+    var existentes = await repo.ListarClientesAsync(tenant.OficinaId, ct);
+    if (existentes.Any(c => c.Id != id && c.NomeNormalizado == norm))
+        return Results.Conflict(new { erro = $"Já existe outro cliente cadastrado com o nome '{nome}'." });
+
+    await repo.AtualizarClienteAsync(
+        tenant.OficinaId, id, nome,
+        j?["whatsapp"]?.GetValue<string>(),
+        j?["email"]?.GetValue<string>(),
+        j?["endereco"]?.GetValue<string>(),
+        j?["observacoes"]?.GetValue<string>(),
+        ct);
+
+    return Results.Ok(new { status = "atualizado" });
+});
+
+app.MapDelete("/api/web/clientes/{id:guid}", async (Guid id, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
+{
+    await repo.ExcluirClienteAsync(tenant.OficinaId, id, ct);
+    return Results.Ok(new { status = "excluido" });
+});
+
+app.MapGet("/api/web/caixa", async (string? mes, string? tipo, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
+{
+    var hojeBr = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-3)).DateTime);
+    var inicio = new DateOnly(hojeBr.Year, hojeBr.Month, 1);
+    if (!string.IsNullOrWhiteSpace(mes) && DateOnly.TryParse(mes.Trim() + "-01", out var mesParsed))
+        inicio = new DateOnly(mesParsed.Year, mesParsed.Month, 1);
+    var fim = inicio.AddMonths(1).AddDays(-1);
+
+    var movsMes = await repo.ListarCaixaAsync(tenant.OficinaId, inicio, fim, tipo, 500, ct);
+    var movsTodasEntradas = await repo.ListarCaixaAsync(tenant.OficinaId, null, null, "entrada", 500, ct);
+    var orcs = await repo.ListarOrcamentosAsync(tenant.OficinaId, 100, ct);
+    var clientes = await repo.ListarClientesAsync(tenant.OficinaId, ct);
+
+    var orcsPorId = orcs.ToDictionary(o => o.Id);
+    var clientesPorId = clientes.ToDictionary(c => c.Id);
+
+    var entradasMes = movsMes.Where(m => m.Tipo == "entrada").Sum(m => m.Valor);
+    var saidasMes = movsMes.Where(m => m.Tipo == "saida").Sum(m => m.Valor);
+    var despesasMaterialMes = movsMes.Where(m => m.Tipo == "saida" && m.Categoria == "material").Sum(m => m.Valor);
+
+    var entradasPorOrc = movsTodasEntradas
+        .Where(m => m.OrcamentoId.HasValue)
+        .GroupBy(m => m.OrcamentoId!.Value)
+        .ToDictionary(g => g.Key, g => g.Sum(x => x.Valor));
+
+    var aReceber = orcs
+        .Where(o => StatusOrcamentoAprovado(o.Status))
+        .Select(o =>
+        {
+            var recebido = entradasPorOrc.GetValueOrDefault(o.Id, 0m);
+            var falta = Math.Max(0m, Math.Round(o.PrecoFinal - recebido, 2));
+            return new
+            {
+                orcamentoId = o.Id,
+                numero = o.Numero,
+                clienteId = o.ClienteId,
+                clienteNome = o.ClienteNome,
+                ambiente = o.Projeto?.Ambiente ?? "Móveis sob medida",
+                status = o.Status,
+                valorTotal = Math.Round(o.PrecoFinal, 2),
+                valorRecebido = Math.Round(recebido, 2),
+                faltaReceber = falta
+            };
+        })
+        .OrderByDescending(x => x.faltaReceber > 0)
+        .ThenByDescending(x => x.numero)
+        .ToList();
+
+    return Results.Ok(new
+    {
+        mesReferencia = $"{inicio:yyyy-MM}",
+        resumoMes = new
+        {
+            entradas = Math.Round(entradasMes, 2),
+            saidas = Math.Round(saidasMes, 2),
+            despesasMaterial = Math.Round(despesasMaterialMes, 2),
+            saldo = Math.Round(entradasMes - saidasMes, 2),
+            totalAReceber = Math.Round(aReceber.Sum(x => x.faltaReceber), 2)
+        },
+        movimentacoes = movsMes.Select(m =>
+        {
+            OrcamentoSalvo? orc = null;
+            if (m.OrcamentoId is { } oid) orcsPorId.TryGetValue(oid, out orc);
+            Cliente? cli = null;
+            if (m.ClienteId is { } cid) clientesPorId.TryGetValue(cid, out cli);
+            return new
+            {
+                id = m.Id,
+                tipo = m.Tipo,
+                categoria = m.Categoria,
+                formaPagamento = m.FormaPagamento,
+                descricao = m.Descricao,
+                valor = m.Valor,
+                dataMovimentacao = m.DataMovimentacao.ToString("yyyy-MM-dd"),
+                orcamentoId = m.OrcamentoId,
+                orcamentoNumero = orc?.Numero,
+                clienteId = m.ClienteId,
+                clienteNome = cli?.Nome ?? orc?.ClienteNome
+            };
+        }),
+        aReceberPorOrcamento = aReceber
+    });
+});
+
+app.MapPost("/api/web/caixa", async (HttpContext ctx, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
+{
+    var j = await ctx.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(ct);
+    var tipo = j?["tipo"]?.GetValue<string>() ?? "entrada";
+    var categoria = j?["categoria"]?.GetValue<string>() ?? "outros";
+    var formaPagamento = j?["formaPagamento"]?.GetValue<string>() ?? "pix";
+    var descricao = j?["descricao"]?.GetValue<string>()?.Trim() ?? "";
+    var valor = j?["valor"]?.GetValue<decimal>() ?? 0m;
+
+    if (valor <= 0 || string.IsNullOrWhiteSpace(descricao))
+        return Results.BadRequest(new { erro = "Descrição e valor maior que zero são obrigatórios." });
+
+    Guid? orcamentoId = Guid.TryParse(j?["orcamentoId"]?.GetValue<string>(), out var oid) && oid != Guid.Empty ? oid : null;
+    Guid? clienteId = Guid.TryParse(j?["clienteId"]?.GetValue<string>(), out var cid) && cid != Guid.Empty ? cid : null;
+
+    if (orcamentoId.HasValue && !clienteId.HasValue)
+    {
+        var orc = await repo.ObterOrcamentoAsync(tenant.OficinaId, orcamentoId.Value, ct);
+        clienteId = orc?.ClienteId;
+    }
+
+    var dataMov = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-3)).DateTime);
+    if (j?["dataMovimentacao"]?.GetValue<string>() is { Length: > 0 } dtStr && DateOnly.TryParse(dtStr, out var dtParsed))
+        dataMov = dtParsed;
+
+    var criada = await repo.CriarMovimentacaoCaixaAsync(
+        tenant.OficinaId, orcamentoId, clienteId, tipo, categoria, formaPagamento, descricao, valor, dataMov, ct);
+
+    return Results.Ok(criada);
+});
+
+app.MapDelete("/api/web/caixa/{id:guid}", async (Guid id, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
+{
+    await repo.ExcluirMovimentacaoCaixaAsync(tenant.OficinaId, id, ct);
+    return Results.Ok(new { status = "excluido" });
+});
+
+app.MapPost("/api/web/caixa/confirmar", async (HttpContext ctx, AssistenteErpService assistenteErp, TenantContext tenant, CancellationToken ct) =>
+{
+    var opts = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { PropertyNameCaseInsensitive = true };
+    var previa = await ctx.Request.ReadFromJsonAsync<PreviaLancamentoCaixa>(opts, ct);
+    if (previa is null || previa.Valor <= 0 || string.IsNullOrWhiteSpace(previa.Descricao))
+        return Results.BadRequest(new { erro = "Descrição e valor maior que zero são obrigatórios para lançar no Caixa." });
+
+    var (id, mensagem) = await assistenteErp.ConfirmarLancamentoCaixaAsync(tenant.OficinaId, previa, ct);
+    return Results.Ok(new { id, mensagem });
+});
+
 app.MapPost("/api/web/admin/usuarios/{id:guid}/ativo", async (Guid id, HttpContext ctx, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
 {
     if (!EhAdmin(tenant) || tenant.Usuario is not { } admin)
@@ -1151,6 +1654,35 @@ app.MapPost("/api/web/admin/usuarios/{id:guid}/ativo", async (Guid id, HttpConte
 
     await repo.AtualizarAtivoAsync(tenant.OficinaId, id, ativo, ct);
     return Results.Ok(new { status = "atualizado", id, ativo });
+});
+
+app.MapPost("/api/web/admin/usuarios/{id:guid}/reset-senha", async (Guid id, HttpContext ctx, IRepositorio repo, TenantContext tenant, CancellationToken ct) =>
+{
+    if (!EhAdmin(tenant))
+        return Results.Json(new { erro = "Apenas administradores podem gerar links de redefinição de senha." }, statusCode: StatusCodes.Status403Forbidden);
+
+    var alvo = await repo.ObterUsuarioPorIdAsync(id, ct);
+    if (alvo is null)
+        return Results.NotFound(new { erro = "Usuário não encontrado." });
+
+    if (!EhSuperAdmin(tenant) && alvo.OficinaId != tenant.OficinaId)
+        return Results.Json(new { erro = "Você só pode redefinir senhas de usuários da sua própria oficina." }, statusCode: StatusCodes.Status403Forbidden);
+
+    var tokenPuro = GerarTokenResetSenha();
+    var tokenHash = HashTokenSha256(tokenPuro);
+    var expiraEm = DateTimeOffset.UtcNow.AddHours(1);
+    await repo.CriarResetSenhaAsync(alvo.Id, alvo.OficinaId, tokenHash, expiraEm, ct);
+
+    var origin = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
+    var linkReset = $"{origin}/?reset={Uri.EscapeDataString(tokenPuro)}";
+
+    return Results.Ok(new
+    {
+        link = linkReset,
+        expiraEm,
+        nome = alvo.Nome,
+        email = alvo.Email
+    });
 });
 
 app.MapPost("/webhook/whatsapp", async (HttpRequest req, ConversaService conversa, CancellationToken ct) =>

@@ -19,6 +19,8 @@ public interface IAssistenteIa
 
     Task<MovimentacaoEstoqueExtraida> InterpretarMovimentacaoEstoqueAsync(string texto, IReadOnlyList<Insumo> catalogo, CancellationToken ct);
 
+    Task<LancamentoCaixaExtraido> InterpretarLancamentoCaixaAsync(string texto, string contextoClientesOrcamentos, CancellationToken ct);
+
     Task<IaDiagnostico> DiagnosticarAsync(CancellationToken ct);
 }
 
@@ -31,20 +33,22 @@ public interface IRepositorio
 
     Task<IReadOnlyList<Insumo>> ListarInsumosAsync(Guid oficinaId, CancellationToken ct);
     Task<Guid> UpsertInsumoAsync(Guid oficinaId, ItemNotaFiscal item, string? fornecedor, string origem, CancellationToken ct);
-    Task AtualizarEstoqueInsumoAsync(Guid oficinaId, Guid insumoId, decimal novaQuantidade, decimal? novoMinimo, CancellationToken ct);
-    Task AtualizarInsumoAsync(Guid oficinaId, Guid insumoId, string nome, string categoria, string unidade, decimal preco, decimal estoque, decimal minimo, CancellationToken ct);
+    Task AtualizarEstoqueInsumoAsync(Guid oficinaId, Guid insumoId, decimal novaQuantidade, decimal? novoMinimo, CancellationToken ct, bool? controlarEstoque = null);
+    Task AtualizarInsumoAsync(Guid oficinaId, Guid insumoId, string nome, string categoria, string unidade, decimal preco, decimal estoque, decimal minimo, bool controlarEstoque, CancellationToken ct);
     Task ExcluirInsumoAsync(Guid oficinaId, Guid insumoId, CancellationToken ct);
     Task ExcluirOrcamentoAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct);
     Task RegistrarMovimentacaoEstoqueAsync(Guid oficinaId, Guid insumoId, Guid? orcamentoId, string tipo, decimal qtd, string? motivo, CancellationToken ct);
+    Task<IReadOnlyList<EstoqueMovimentacaoItem>> ListarMovimentacoesEstoqueAsync(Guid oficinaId, Guid? insumoId, int limite, CancellationToken ct);
+    Task MesclarInsumosAsync(Guid oficinaId, Guid principalId, Guid duplicadoId, CancellationToken ct);
 
     Task<Guid> SalvarNotaFiscalAsync(Guid oficinaId, Guid? operadorId, NotaFiscalExtraida nota, CancellationToken ct);
     Task<NotaFiscalSalva?> ObterNotaFiscalAsync(Guid oficinaId, Guid notaId, CancellationToken ct);
-    Task AtualizarStatusNotaFiscalAsync(Guid notaId, string status, CancellationToken ct);
+    Task AtualizarStatusNotaFiscalAsync(Guid oficinaId, Guid notaId, string status, CancellationToken ct);
 
     Task<OrcamentoSalvo> SalvarOrcamentoAsync(Guid oficinaId, Guid? operadorId, string pedidoOriginal,
-        PedidoInterpretado projeto, ResultadoOrcamento calculo, CancellationToken ct);
+        PedidoInterpretado projeto, ResultadoOrcamento calculo, CancellationToken ct, Guid? clienteId = null);
     Task<OrcamentoSalvo?> ObterOrcamentoAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct);
-    Task AtualizarStatusOrcamentoAsync(Guid orcamentoId, string status, CancellationToken ct);
+    Task AtualizarStatusOrcamentoAsync(Guid oficinaId, Guid orcamentoId, string status, CancellationToken ct);
     Task<IReadOnlyList<OrcamentoSalvo>> ListarOrcamentosAsync(Guid oficinaId, int limite, CancellationToken ct);
 
     Task<IReadOnlyList<PadraoOficina>> ListarPadroesAsync(Guid oficinaId, CancellationToken ct);
@@ -61,6 +65,10 @@ public interface IRepositorio
     Task<Usuario> CriarUsuarioAsync(Guid oficinaId, string nome, string email, string senhaHash, string papel, CancellationToken ct);
     Task AtualizarSenhaAsync(Guid usuarioId, string novaSenhaHash, CancellationToken ct);
     Task AtualizarAtivoAsync(Guid oficinaId, Guid usuarioId, bool ativo, CancellationToken ct);
+    Task<IReadOnlyList<OficinaResumoAdmin>> ListarTodasOficinasAsync(CancellationToken ct);
+    Task CriarResetSenhaAsync(Guid usuarioId, Guid oficinaId, string tokenHash, DateTimeOffset expiraEm, CancellationToken ct);
+    Task<ResetSenhaToken?> ObterResetSenhaPorHashAsync(string tokenHash, CancellationToken ct);
+    Task<bool> ConsumirResetSenhaAsync(Guid resetId, CancellationToken ct);
 
     // ---------------- Convites de Cadastro ----------------
     Task<ConviteCadastro> CriarConviteAsync(Guid oficinaId, Guid criadoPorId, string codigo, string? nomeDestinatario, string? emailDestinatario, string papel, string tipoDestino, DateTimeOffset expiraEm, CancellationToken ct);
@@ -78,6 +86,19 @@ public interface IRepositorio
     Task<bool> ExcluirConversaAsync(Guid oficinaId, Guid usuarioId, Guid conversaId, CancellationToken ct);
     Task<(ChatMensagem Mensagem, ChatConversa Conversa)> RegistrarMensagemAsync(Guid oficinaId, Guid usuarioId, Guid conversaId, string role, string conteudo, Guid? orcamentoId, CancellationToken ct);
     Task<IReadOnlyList<ChatMensagem>?> ListarMensagensConversaAsync(Guid oficinaId, Guid usuarioId, Guid conversaId, CancellationToken ct);
+
+    // ---------------- Clientes & Caixa (Fase 3) ----------------
+    Task<IReadOnlyList<Cliente>> ListarClientesAsync(Guid oficinaId, CancellationToken ct);
+    Task<Cliente?> ObterClienteAsync(Guid oficinaId, Guid clienteId, CancellationToken ct);
+    Task<Cliente?> ObterOuCriarClientePorNomeAsync(Guid oficinaId, string? nome, CancellationToken ct);
+    Task<Cliente> CriarClienteAsync(Guid oficinaId, string nome, string? whatsapp, string? email, string? endereco, string? observacoes, CancellationToken ct);
+    Task AtualizarClienteAsync(Guid oficinaId, Guid clienteId, string nome, string? whatsapp, string? email, string? endereco, string? observacoes, CancellationToken ct);
+    Task ExcluirClienteAsync(Guid oficinaId, Guid clienteId, CancellationToken ct);
+
+    Task<IReadOnlyList<CaixaMovimentacao>> ListarCaixaAsync(Guid oficinaId, DateOnly? inicio, DateOnly? fim, string? tipo, int limite, CancellationToken ct);
+    Task<IReadOnlyList<CaixaMovimentacao>> ListarCaixaPorOrcamentoAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct);
+    Task<CaixaMovimentacao> CriarMovimentacaoCaixaAsync(Guid oficinaId, Guid? orcamentoId, Guid? clienteId, string tipo, string categoria, string formaPagamento, string descricao, decimal valor, DateOnly dataMovimentacao, CancellationToken ct);
+    Task ExcluirMovimentacaoCaixaAsync(Guid oficinaId, Guid movimentacaoId, CancellationToken ct);
 }
 
 public interface IGeradorPdf

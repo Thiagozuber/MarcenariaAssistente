@@ -142,4 +142,12 @@ public sealed class FerramentasMarcenaria(IRepositorio repo, OrcamentoService or
         var cortado = resumo with { Orcamentos = resumo.Orcamentos.Take(Math.Clamp(limite <= 0 ? 20 : limite, 1, 50)).ToList() };
         return JsonSerializer.Serialize(cortado, Json);
     }
+
+    [McpServerTool(Name = "consultar_cliente", ReadOnly = true), Description("Consulta clientes cadastrados, histórico de orçamentos, total aprovado, já recebido e saldo a receber.")]
+    public async Task<string> ConsultarCliente([Description("Filtro opcional por nome ou WhatsApp")] string? busca, CancellationToken ct) =>
+        JsonSerializer.Serialize(await assistenteErp.ConsultarClientesAsync(OficinaId, busca, ct), Json);
+
+    [McpServerTool(Name = "resumo_do_caixa", ReadOnly = true), Description("Retorna o fluxo de caixa do mês atual (entradas, saídas, despesas de material, saldo e valores a receber por orçamento).")]
+    public async Task<string> ResumoDoCaixa([Description("Filtro opcional")] string? busca, CancellationToken ct) =>
+        JsonSerializer.Serialize(await assistenteErp.ConsultarResumoCaixaAsync(OficinaId, busca, ct), Json);
 }

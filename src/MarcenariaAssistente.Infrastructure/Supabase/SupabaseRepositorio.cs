@@ -65,12 +65,13 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
     }
 
     public async Task<IReadOnlyList<Insumo>> ListarInsumosAsync(Guid oficinaId, CancellationToken ct) =>
-        await GetAsync<List<Insumo>>($"insumos?select=id,nome,categoria,unidade,espessura_mm,preco_custo,quantidade_estoque,estoque_minimo,padrao,atualizado_em&oficina_id=eq.{oficinaId}&order=categoria,nome&limit=500", ct);
+        await GetAsync<List<Insumo>>($"insumos?select=id,nome,categoria,unidade,espessura_mm,preco_custo,quantidade_estoque,estoque_minimo,padrao,controlar_estoque,atualizado_em&oficina_id=eq.{oficinaId}&order=categoria,nome&limit=500", ct);
 
-    public async Task AtualizarEstoqueInsumoAsync(Guid oficinaId, Guid insumoId, decimal novaQuantidade, decimal? novoMinimo, CancellationToken ct)
+    public async Task AtualizarEstoqueInsumoAsync(Guid oficinaId, Guid insumoId, decimal novaQuantidade, decimal? novoMinimo, CancellationToken ct, bool? controlarEstoque = null)
     {
         var corpo = new Dictionary<string, object?> { ["quantidade_estoque"] = novaQuantidade };
         if (novoMinimo.HasValue) corpo["estoque_minimo"] = novoMinimo.Value;
+        if (controlarEstoque.HasValue) corpo["controlar_estoque"] = controlarEstoque.Value;
         (await EnviarAsync(HttpMethod.Patch, $"insumos?id=eq.{insumoId}&oficina_id=eq.{oficinaId}", corpo, ct)).Dispose();
     }
 
@@ -104,7 +105,7 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
     private static readonly string[] CategoriasOk = ["chapa", "fundo", "fita", "dobradica", "corredica", "puxador", "outros"];
     private static readonly string[] UnidadesOk = ["chapa", "metro", "un", "par", "kg", "litro", "rolo"];
 
-    public async Task AtualizarInsumoAsync(Guid oficinaId, Guid insumoId, string nome, string categoria, string unidade, decimal preco, decimal estoque, decimal minimo, CancellationToken ct)
+    public async Task AtualizarInsumoAsync(Guid oficinaId, Guid insumoId, string nome, string categoria, string unidade, decimal preco, decimal estoque, decimal minimo, bool controlarEstoque, CancellationToken ct)
     {
         var corpo = new Dictionary<string, object?>
         {
@@ -115,9 +116,56 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
             ["preco_custo"] = Math.Max(0, preco),
             ["quantidade_estoque"] = Math.Max(0, estoque),
             ["estoque_minimo"] = Math.Max(0, minimo),
+            ["controlar_estoque"] = controlarEstoque,
             ["atualizado_em"] = DateTimeOffset.UtcNow,
         };
         (await EnviarAsync(HttpMethod.Patch, $"insumos?id=eq.{insumoId}&oficina_id=eq.{oficinaId}", corpo, ct)).Dispose();
+    }
+
+    public async Task<IReadOnlyList<EstoqueMovimentacaoItem>> ListarMovimentacoesEstoqueAsync(Guid oficinaId, Guid? insumoId, int limite, CancellationToken ct)
+    {
+        var filtroInsumo = insumoId.HasValue && insumoId.Value != Guid.Empty ? $"&insumo_id=eq.{insumoId.Value}" : "";
+        return await GetAsync<List<EstoqueMovimentacaoItem>>(
+            $"estoque_movimentacoes?select=id,oficina_id,insumo_id,orcamento_id,tipo,quantidade,quantidade_anterior,quantidade_atual,motivo,registrado_em&oficina_id=eq.{oficinaId}{filtroInsumo}&order=registrado_em.desc&limit={Math.Clamp(limite, 1, 200)}",
+            ct);
+    }
+
+    public async Task MesclarInsumosAsync(Guid oficinaId, Guid principalId, Guid duplicadoId, CancellationToken ct)
+    {
+        if (principalId == Guid.Empty || duplicadoId == Guid.Empty || principalId == duplicadoId)
+            throw new InvalidOperationException("Selecione dois insumos diferentes para mesclar.");
+
+        var lista = await ListarInsumosAsync(oficinaId, ct);
+        var principal = lista.FirstOrDefault(i => i.Id == principalId)
+            ?? throw new InvalidOperationException("Insumo principal não encontrado nesta oficina.");
+        var duplicado = lista.FirstOrDefault(i => i.Id == duplicadoId)
+            ?? throw new InvalidOperationException("Insumo duplicado não encontrado nesta oficina.");
+
+        var novoSaldo = principal.QuantidadeEstoque + duplicado.QuantidadeEstoque;
+        var novoMinimo = Math.Max(principal.EstoqueMinimo, duplicado.EstoqueMinimo);
+
+        // Transfere histórico de movimentações e histórico de preços para o insumo principal
+        (await EnviarAsync(HttpMethod.Patch, $"estoque_movimentacoes?insumo_id=eq.{duplicadoId}&oficina_id=eq.{oficinaId}", new { insumo_id = principalId }, ct)).Dispose();
+        (await EnviarAsync(HttpMethod.Patch, $"insumos_historico_preco?insumo_id=eq.{duplicadoId}", new { insumo_id = principalId }, ct)).Dispose();
+
+        await AtualizarEstoqueInsumoAsync(oficinaId, principalId, novoSaldo, novoMinimo, ct);
+
+        if (duplicado.QuantidadeEstoque > 0)
+        {
+            (await EnviarAsync(HttpMethod.Post, "estoque_movimentacoes", new
+            {
+                oficina_id = oficinaId,
+                insumo_id = principalId,
+                orcamento_id = (Guid?)null,
+                tipo = "ajuste_manual",
+                quantidade = duplicado.QuantidadeEstoque,
+                quantidade_anterior = principal.QuantidadeEstoque,
+                quantidade_atual = novoSaldo,
+                motivo = $"Mesclagem de duplicado: {duplicado.Nome}"
+            }, ct)).Dispose();
+        }
+
+        await ExcluirInsumoAsync(oficinaId, duplicadoId, ct);
     }
 
     public async Task ExcluirInsumoAsync(Guid oficinaId, Guid insumoId, CancellationToken ct) =>
@@ -153,16 +201,17 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
     public async Task<NotaFiscalSalva?> ObterNotaFiscalAsync(Guid oficinaId, Guid notaId, CancellationToken ct) =>
         (await GetAsync<List<NotaFiscalSalva>>($"notas_fiscais?select=id,oficina_id,fornecedor,itens,status&id=eq.{notaId}&oficina_id=eq.{oficinaId}", ct)).FirstOrDefault();
 
-    public async Task AtualizarStatusNotaFiscalAsync(Guid notaId, string status, CancellationToken ct) =>
-        (await EnviarAsync(HttpMethod.Patch, $"notas_fiscais?id=eq.{notaId}", new { status }, ct)).Dispose();
+    public async Task AtualizarStatusNotaFiscalAsync(Guid oficinaId, Guid notaId, string status, CancellationToken ct) =>
+        (await EnviarAsync(HttpMethod.Patch, $"notas_fiscais?id=eq.{notaId}&oficina_id=eq.{oficinaId}", new { status }, ct)).Dispose();
 
     public async Task<OrcamentoSalvo> SalvarOrcamentoAsync(Guid oficinaId, Guid? operadorId, string pedidoOriginal,
-        PedidoInterpretado projeto, ResultadoOrcamento calculo, CancellationToken ct)
+        PedidoInterpretado projeto, ResultadoOrcamento calculo, CancellationToken ct, Guid? clienteId = null)
     {
         var r = await InserirAsync<List<OrcamentoSalvo>>("orcamentos", new
         {
             oficina_id = oficinaId,
             operador_id = operadorId,
+            cliente_id = clienteId,
             cliente_nome = string.IsNullOrWhiteSpace(projeto.Cliente) ? "Cliente" : projeto.Cliente,
             pedido_original = pedidoOriginal.Length > 4000 ? pedidoOriginal[..4000] : pedidoOriginal,
             projeto,
@@ -173,13 +222,13 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
         return r[0];
     }
 
-    private const string SelectOrcamento = "id,oficina_id,numero,cliente_nome,projeto,calculo,preco_final,status,criado_em";
+    private const string SelectOrcamento = "id,oficina_id,cliente_id,numero,cliente_nome,projeto,calculo,preco_final,status,criado_em";
 
     public async Task<OrcamentoSalvo?> ObterOrcamentoAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct) =>
         (await GetAsync<List<OrcamentoSalvo>>($"orcamentos?select={SelectOrcamento}&id=eq.{orcamentoId}&oficina_id=eq.{oficinaId}", ct)).FirstOrDefault();
 
-    public async Task AtualizarStatusOrcamentoAsync(Guid orcamentoId, string status, CancellationToken ct) =>
-        (await EnviarAsync(HttpMethod.Patch, $"orcamentos?id=eq.{orcamentoId}", new { status }, ct)).Dispose();
+    public async Task AtualizarStatusOrcamentoAsync(Guid oficinaId, Guid orcamentoId, string status, CancellationToken ct) =>
+        (await EnviarAsync(HttpMethod.Patch, $"orcamentos?id=eq.{orcamentoId}&oficina_id=eq.{oficinaId}", new { status }, ct)).Dispose();
 
     public async Task<IReadOnlyList<OrcamentoSalvo>> ListarOrcamentosAsync(Guid oficinaId, int limite, CancellationToken ct) =>
         await GetAsync<List<OrcamentoSalvo>>($"orcamentos?select={SelectOrcamento}&oficina_id=eq.{oficinaId}&order=criado_em.desc&limit={Math.Clamp(limite, 1, 100)}", ct);
@@ -428,6 +477,37 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
     public async Task AtualizarAtivoAsync(Guid oficinaId, Guid usuarioId, bool ativo, CancellationToken ct) =>
         (await EnviarAsync(HttpMethod.Patch, $"usuarios?id=eq.{usuarioId}&oficina_id=eq.{oficinaId}", new { ativo, atualizado_em = DateTimeOffset.UtcNow }, ct)).Dispose();
 
+    public async Task<IReadOnlyList<OficinaResumoAdmin>> ListarTodasOficinasAsync(CancellationToken ct) =>
+        await GetAsync<List<OficinaResumoAdmin>>("oficinas?select=id,nome,nicho,contato,criado_em&order=criado_em.desc&limit=200", ct);
+
+    public async Task CriarResetSenhaAsync(Guid usuarioId, Guid oficinaId, string tokenHash, DateTimeOffset expiraEm, CancellationToken ct) =>
+        (await EnviarAsync(HttpMethod.Post, "usuarios_reset_senha", new
+        {
+            usuario_id = usuarioId,
+            oficina_id = oficinaId,
+            token_hash = tokenHash,
+            expira_em = expiraEm
+        }, ct)).Dispose();
+
+    public async Task<ResetSenhaToken?> ObterResetSenhaPorHashAsync(string tokenHash, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(tokenHash)) return null;
+        return (await GetAsync<List<ResetSenhaToken>>(
+            $"usuarios_reset_senha?select=id,usuario_id,oficina_id,token_hash,expira_em,usado_em,criado_em&token_hash=eq.{E(tokenHash)}&limit=1",
+            ct)).FirstOrDefault();
+    }
+
+    public async Task<bool> ConsumirResetSenhaAsync(Guid resetId, CancellationToken ct)
+    {
+        var agoraIso = DateTimeOffset.UtcNow.ToString("O");
+        var r = await EnviarRetornandoAsync<List<IdRow>>(
+            HttpMethod.Patch,
+            $"usuarios_reset_senha?id=eq.{resetId}&usado_em=is.null&expira_em=gt.{E(agoraIso)}&select=id",
+            new { usado_em = DateTimeOffset.UtcNow },
+            ct);
+        return r.Count > 0;
+    }
+
     // ---------------- Convites de Cadastro ----------------
     public async Task<ConviteCadastro> CriarConviteAsync(
         Guid oficinaId, Guid criadoPorId, string codigo, string? nomeDestinatario, string? emailDestinatario,
@@ -487,6 +567,110 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
             ct);
         return r.Count > 0;
     }
+
+    // ---------------- Clientes & Caixa (Fase 3) ----------------
+    private const string SelectCliente = "id,oficina_id,nome,nome_normalizado,whatsapp,email,endereco,observacoes,ativo,criado_em,atualizado_em";
+    private const string SelectCaixa = "id,oficina_id,orcamento_id,cliente_id,tipo,categoria,forma_pagamento,descricao,valor,data_movimentacao,criado_em";
+    private static readonly string[] CategoriasCaixaOk = ["sinal_orcamento", "parcela_orcamento", "material", "despesa_fixa", "mao_de_obra", "outros"];
+    private static readonly string[] FormasPagamentoOk = ["pix", "dinheiro", "cartao", "boleto", "transferencia", "outros"];
+
+    public async Task<IReadOnlyList<Cliente>> ListarClientesAsync(Guid oficinaId, CancellationToken ct) =>
+        await GetAsync<List<Cliente>>($"clientes?select={SelectCliente}&oficina_id=eq.{oficinaId}&order=nome.asc&limit=500", ct);
+
+    public async Task<Cliente?> ObterClienteAsync(Guid oficinaId, Guid clienteId, CancellationToken ct) =>
+        (await GetAsync<List<Cliente>>($"clientes?select={SelectCliente}&id=eq.{clienteId}&oficina_id=eq.{oficinaId}&limit=1", ct)).FirstOrDefault();
+
+    public async Task<Cliente?> ObterOuCriarClientePorNomeAsync(Guid oficinaId, string? nome, CancellationToken ct)
+    {
+        var limpo = nome?.Trim() ?? "";
+        var norm = Normalizador.Normalizar(limpo);
+        if (string.IsNullOrWhiteSpace(norm) || norm is "cliente" or "cliente do projeto")
+            return null;
+
+        var existente = (await GetAsync<List<Cliente>>(
+            $"clientes?select={SelectCliente}&oficina_id=eq.{oficinaId}&nome_normalizado=eq.{E(norm)}&limit=1", ct)).FirstOrDefault();
+        if (existente is not null)
+            return existente;
+
+        return await CriarClienteAsync(oficinaId, limpo, null, null, null, null, ct);
+    }
+
+    public async Task<Cliente> CriarClienteAsync(Guid oficinaId, string nome, string? whatsapp, string? email, string? endereco, string? observacoes, CancellationToken ct)
+    {
+        var r = await InserirAsync<List<Cliente>>("clientes", new
+        {
+            oficina_id = oficinaId,
+            nome = nome.Trim(),
+            nome_normalizado = Normalizador.Normalizar(nome),
+            whatsapp = string.IsNullOrWhiteSpace(whatsapp) ? null : whatsapp.Trim(),
+            email = string.IsNullOrWhiteSpace(email) ? null : email.Trim().ToLowerInvariant(),
+            endereco = string.IsNullOrWhiteSpace(endereco) ? null : endereco.Trim(),
+            observacoes = string.IsNullOrWhiteSpace(observacoes) ? null : observacoes.Trim(),
+            ativo = true
+        }, ct, select: SelectCliente);
+        return r[0];
+    }
+
+    public async Task AtualizarClienteAsync(Guid oficinaId, Guid clienteId, string nome, string? whatsapp, string? email, string? endereco, string? observacoes, CancellationToken ct)
+    {
+        var corpo = new Dictionary<string, object?>
+        {
+            ["nome"] = nome.Trim(),
+            ["nome_normalizado"] = Normalizador.Normalizar(nome),
+            ["whatsapp"] = string.IsNullOrWhiteSpace(whatsapp) ? null : whatsapp.Trim(),
+            ["email"] = string.IsNullOrWhiteSpace(email) ? null : email.Trim().ToLowerInvariant(),
+            ["endereco"] = string.IsNullOrWhiteSpace(endereco) ? null : endereco.Trim(),
+            ["observacoes"] = string.IsNullOrWhiteSpace(observacoes) ? null : observacoes.Trim(),
+            ["atualizado_em"] = DateTimeOffset.UtcNow
+        };
+        (await EnviarAsync(HttpMethod.Patch, $"clientes?id=eq.{clienteId}&oficina_id=eq.{oficinaId}", corpo, ct)).Dispose();
+    }
+
+    public async Task ExcluirClienteAsync(Guid oficinaId, Guid clienteId, CancellationToken ct) =>
+        (await EnviarAsync(HttpMethod.Delete, $"clientes?id=eq.{clienteId}&oficina_id=eq.{oficinaId}", new { }, ct)).Dispose();
+
+    public async Task<IReadOnlyList<CaixaMovimentacao>> ListarCaixaAsync(Guid oficinaId, DateOnly? inicio, DateOnly? fim, string? tipo, int limite, CancellationToken ct)
+    {
+        var filtros = new List<string> { $"oficina_id=eq.{oficinaId}" };
+        if (inicio.HasValue) filtros.Add($"data_movimentacao=gte.{inicio.Value:yyyy-MM-dd}");
+        if (fim.HasValue) filtros.Add($"data_movimentacao=lte.{fim.Value:yyyy-MM-dd}");
+        if (!string.IsNullOrWhiteSpace(tipo) && tipo is "entrada" or "saida") filtros.Add($"tipo=eq.{tipo}");
+        var query = string.Join("&", filtros);
+        return await GetAsync<List<CaixaMovimentacao>>(
+            $"caixa_movimentacoes?select={SelectCaixa}&{query}&order=data_movimentacao.desc,criado_em.desc&limit={Math.Clamp(limite, 1, 500)}",
+            ct);
+    }
+
+    public async Task<IReadOnlyList<CaixaMovimentacao>> ListarCaixaPorOrcamentoAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct) =>
+        await GetAsync<List<CaixaMovimentacao>>(
+            $"caixa_movimentacoes?select={SelectCaixa}&oficina_id=eq.{oficinaId}&orcamento_id=eq.{orcamentoId}&order=data_movimentacao.desc,criado_em.desc&limit=100",
+            ct);
+
+    public async Task<CaixaMovimentacao> CriarMovimentacaoCaixaAsync(
+        Guid oficinaId, Guid? orcamentoId, Guid? clienteId, string tipo, string categoria,
+        string formaPagamento, string descricao, decimal valor, DateOnly dataMovimentacao, CancellationToken ct)
+    {
+        var tipoNorm = string.Equals(tipo, "saida", StringComparison.OrdinalIgnoreCase) ? "saida" : "entrada";
+        var catNorm = CategoriasCaixaOk.Contains(categoria) ? categoria : "outros";
+        var formaNorm = FormasPagamentoOk.Contains(formaPagamento) ? formaPagamento : "pix";
+
+        var r = await InserirAsync<List<CaixaMovimentacao>>("caixa_movimentacoes", new
+        {
+            oficina_id = oficinaId,
+            orcamento_id = orcamentoId,
+            cliente_id = clienteId,
+            tipo = tipoNorm,
+            categoria = catNorm,
+            forma_pagamento = formaNorm,
+            descricao = descricao.Trim(),
+            valor = Math.Round(valor, 2, MidpointRounding.AwayFromZero),
+            data_movimentacao = dataMovimentacao.ToString("yyyy-MM-dd")
+        }, ct, select: SelectCaixa);
+        return r[0];
+    }
+
+    public async Task ExcluirMovimentacaoCaixaAsync(Guid oficinaId, Guid movimentacaoId, CancellationToken ct) =>
+        (await EnviarAsync(HttpMethod.Delete, $"caixa_movimentacoes?id=eq.{movimentacaoId}&oficina_id=eq.{oficinaId}", new { }, ct)).Dispose();
 
     // ---------------- HTTP helpers ----------------
 

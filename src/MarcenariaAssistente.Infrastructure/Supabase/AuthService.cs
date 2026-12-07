@@ -3,6 +3,7 @@ using System.Text;
 using MarcenariaAssistente.Application.Abstracoes;
 using MarcenariaAssistente.Application.Modelos;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace MarcenariaAssistente.Infrastructure.Supabase;
@@ -14,7 +15,7 @@ public sealed class TenantContext
     public bool Autenticado => Usuario is not null && Usuario.Ativo;
 }
 
-public sealed class AuthService(IRepositorio repo, IConfiguration config, ILogger<AuthService> log)
+public sealed class AuthService(IRepositorio repo, IConfiguration config, IHostEnvironment env, ILogger<AuthService> log)
 {
     private readonly IConfiguration _config = config;
 
@@ -22,7 +23,13 @@ public sealed class AuthService(IRepositorio repo, IConfiguration config, ILogge
     {
         var secret = _config["Auth:CookieSecret"] ?? Environment.GetEnvironmentVariable("AUTH_COOKIE_SECRET");
         if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
-            secret = "marcenaria_assistente_default_super_secret_key_2026_secure";
+        {
+            if (env.IsProduction())
+                throw new InvalidOperationException("AUTH_COOKIE_SECRET não configurado ou curto demais em produção (mínimo 32 caracteres).");
+
+            log.LogWarning("AUTH_COOKIE_SECRET não configurado; usando chave padrão apenas para ambiente de desenvolvimento.");
+            secret = "marcenaria_assistente_dev_only_secret_key_2026_local";
+        }
         return Encoding.UTF8.GetBytes(secret);
     }
 

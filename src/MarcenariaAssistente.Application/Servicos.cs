@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -65,7 +66,8 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
         VerificarDisponibilidadeEstoque(calculo, catalogo, avisos);
 
         var textoOrigem = string.IsNullOrWhiteSpace(pedidoOriginal) ? $"Orçamento {clienteFinal} - {pedidoFinal.Ambiente}" : pedidoOriginal;
-        var salvo = await repo.SalvarOrcamentoAsync(oficinaId, operadorId, textoOrigem, pedidoFinal, calculo, ct);
+        var clienteReg = await repo.ObterOuCriarClientePorNomeAsync(oficinaId, clienteFinal, ct);
+        var salvo = await repo.SalvarOrcamentoAsync(oficinaId, operadorId, textoOrigem, pedidoFinal, calculo, ct, clienteReg?.Id);
         return (salvo, avisos);
     }
 
@@ -86,7 +88,8 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
         var calculo = MotorOrcamento.Calcular(projeto, oficina.Parametros());
         VerificarDisponibilidadeEstoque(calculo, catalogo, avisos);
         var original = texto ?? pedidoAjustado.Transcricao ?? "(áudio)";
-        var salvo = await repo.SalvarOrcamentoAsync(oficinaId, operadorId, original, pedidoAjustado, calculo, ct);
+        var clienteReg = await repo.ObterOuCriarClientePorNomeAsync(oficinaId, pedidoAjustado.Cliente, ct);
+        var salvo = await repo.SalvarOrcamentoAsync(oficinaId, operadorId, original, pedidoAjustado, calculo, ct, clienteReg?.Id);
         return (pedidoAjustado, salvo, avisos);
     }
 
@@ -233,7 +236,8 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
         var avisos = new List<string>();
         var proj = MontarProjeto(pedido, catalogo, avisos);
         var calc = MotorOrcamento.Calcular(proj, of.Parametros());
-        return await repo.SalvarOrcamentoAsync(oficinaId, operadorId, $"Projeto arquitetônico: {projetoArq.ResumoGeral}", pedido, calc, ct);
+        var clienteReg = await repo.ObterOuCriarClientePorNomeAsync(oficinaId, pedido.Cliente, ct);
+        return await repo.SalvarOrcamentoAsync(oficinaId, operadorId, $"Projeto arquitetônico: {projetoArq.ResumoGeral}", pedido, calc, ct, clienteReg?.Id);
     }
 
     /// <summary>Aplica itens de uma nota fiscal: atualiza preços, define estoque mínimo padrão se zerado e dá ENTRADA no estoque.</summary>
@@ -271,7 +275,7 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
         var pedido = orc.Projeto with { Cliente = $"{orc.ClienteNome} ({rotulo})" };
         var avisos = new List<string>();
         var calculo = MotorOrcamento.Calcular(MontarProjeto(pedido, catalogo, avisos), parametros);
-        return await repo.SalvarOrcamentoAsync(oficinaId, null, $"Variação {rotulo} do orçamento #{orc.Numero}", pedido, calculo, ct);
+        return await repo.SalvarOrcamentoAsync(oficinaId, null, $"Variação {rotulo} do orçamento #{orc.Numero}", pedido, calculo, ct, orc.ClienteId);
     }
 
     public async Task<(byte[] Pdf, OrcamentoSalvo Orcamento)?> GerarPdfClienteAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct)
@@ -298,7 +302,7 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
             ValorTotal = orc.PrecoFinal,
         };
         var bytes = pdf.GerarOrcamentoCliente(doc);
-        if (orc.Status == "rascunho") await repo.AtualizarStatusOrcamentoAsync(orc.Id, "enviado", ct);
+        if (orc.Status == "rascunho") await repo.AtualizarStatusOrcamentoAsync(oficinaId, orc.Id, "enviado", ct);
         return (bytes, orc);
     }
 
@@ -317,7 +321,7 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
         if (orc is null) throw new InvalidOperationException("Orçamento não encontrado.");
 
         var statusAnterior = orc.Status;
-        await repo.AtualizarStatusOrcamentoAsync(orcamentoId, novoStatus, ct);
+        await repo.AtualizarStatusOrcamentoAsync(oficinaId, orcamentoId, novoStatus, ct);
 
         string? avisoEstoque = null;
 
@@ -511,7 +515,32 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
         return [RespostaSaida.Texto("Não consegui identificar uma nota fiscal nem um projeto/planta nesse arquivo. Tente enviar um PDF ou foto mais nítida.")];
     }
 
-    // ---------------- Pedido de orçamento ----------------
+    // ---------------- Pedido de orçamento (com prévia e aprovação obrigatória) ----------------
+
+    private sealed record PreviaPendenteCanal(
+        Guid OficinaId,
+        Guid? OperadorId,
+        string Tipo,
+        DateTimeOffset CriadoEm,
+        PreviaOrcamentoCalculado? PreviaOrcamento = null,
+        string? PedidoOriginal = null,
+        PreviaMovimentacaoEstoque? PreviaEstoque = null,
+        PreviaLancamentoCaixa? PreviaCaixa = null);
+
+    private static readonly ConcurrentDictionary<Guid, PreviaPendenteCanal> PreviasPendentes = new();
+
+    private static Guid RegistrarPreviaCanal(PreviaPendenteCanal previa)
+    {
+        var limite = DateTimeOffset.UtcNow.AddMinutes(-30);
+        foreach (var kv in PreviasPendentes)
+        {
+            if (kv.Value.CriadoEm < limite)
+                PreviasPendentes.TryRemove(kv.Key, out _);
+        }
+        var id = Guid.NewGuid();
+        PreviasPendentes[id] = previa;
+        return id;
+    }
 
     private async Task<IReadOnlyList<RespostaSaida>> ProcessarPedidoAsync(Operador op, string? texto, MensagemEntrada? audioMsg, CancellationToken ct)
     {
@@ -526,30 +555,67 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
                 var (respostaConsulta, _, _) = await erp.ResponderConsultaAsync(op.OficinaId, texto, null, intencao, ct);
                 return [RespostaSaida.Texto(Formatacao.H(respostaConsulta))];
             }
+
+            if (intencao.Intencao == "movimentacao_estoque")
+            {
+                var (movExtraida, previaMov) = await erp.PrepararPreviaMovimentacaoEstoqueAsync(op.OficinaId, texto, ct);
+                if (previaMov is null)
+                    return [RespostaSaida.Texto(Formatacao.H(movExtraida.MensagemAoUsuario ?? "Informe qual insumo e a quantidade para dar entrada ou baixa no estoque."))];
+
+                var prevId = RegistrarPreviaCanal(new PreviaPendenteCanal(op.OficinaId, op.Id, "estoque", DateTimeOffset.UtcNow, PreviaEstoque: previaMov));
+                var sbMov = new StringBuilder(previaMov.TipoOperacao == "saida" ? "📤 <b>Prévia de BAIXA no Estoque</b>\n" : "📥 <b>Prévia de ENTRADA no Estoque</b>\n");
+                sbMov.AppendLine($"<i>Motivo/Fornecedor: {Formatacao.H(previaMov.FornecedorOuMotivo)}</i>\n");
+                foreach (var it in previaMov.Itens)
+                    sbMov.AppendLine($"• {Formatacao.H(it.Nome)}: {Formatacao.Num(it.Quantidade)} {it.Unidade} (saldo: {Formatacao.Num(it.SaldoAtual)} → <b>{Formatacao.Num(it.SaldoProjetado)}</b>)");
+                if (previaMov.Avisos.Count > 0)
+                    sbMov.AppendLine("\n⚠️ " + string.Join("\n⚠️ ", previaMov.Avisos.Select(Formatacao.H)));
+                sbMov.AppendLine("\n<b>Posso confirmar no estoque?</b>");
+
+                return [RespostaSaida.Texto(sbMov.ToString(),
+                    new Botao("✅ Confirmar Estoque", $"est_prev:ok:{prevId}"),
+                    new Botao("❌ Descartar", $"est_prev:x:{prevId}"))];
+            }
+
+            if (intencao.Intencao == "lancamento_caixa")
+            {
+                var (cxExtraido, previaCx) = await erp.PrepararPreviaLancamentoCaixaAsync(op.OficinaId, texto, ct);
+                if (previaCx is null)
+                    return [RespostaSaida.Texto(Formatacao.H(cxExtraido.MensagemAoUsuario ?? "Informe a descrição e o valor do lançamento no Caixa."))];
+
+                var prevId = RegistrarPreviaCanal(new PreviaPendenteCanal(op.OficinaId, op.Id, "caixa", DateTimeOffset.UtcNow, PreviaCaixa: previaCx));
+                var sbCx = new StringBuilder(previaCx.Tipo == "saida" ? "📤 <b>Prévia de SAÍDA no Caixa</b>\n" : "📥 <b>Prévia de ENTRADA no Caixa</b>\n");
+                sbCx.AppendLine($"• <b>Valor:</b> {Formatacao.Moeda(previaCx.Valor)} ({Formatacao.H(previaCx.FormaPagamento.ToUpperInvariant())})");
+                sbCx.AppendLine($"• <b>Descrição:</b> {Formatacao.H(previaCx.Descricao)}");
+                if (!string.IsNullOrWhiteSpace(previaCx.ClienteNome))
+                    sbCx.AppendLine($"• <b>Cliente:</b> {Formatacao.H(previaCx.ClienteNome)}");
+                if (previaCx.OrcamentoNumero.HasValue)
+                    sbCx.AppendLine($"• <b>Orçamento:</b> #{previaCx.OrcamentoNumero}");
+                sbCx.AppendLine("\n<b>Posso lançar no Caixa?</b>");
+
+                return [RespostaSaida.Texto(sbCx.ToString(),
+                    new Botao("✅ Confirmar no Caixa", $"cx_prev:ok:{prevId}"),
+                    new Botao("❌ Descartar", $"cx_prev:x:{prevId}"))];
+            }
         }
 
-        var (pedido, orc, avisos) = await orcamentos.InterpretarECalcularAsync(op.OficinaId, op.Id, texto, audio, mime, ct);
-        if (orc is null)
+        var (pedido, previaOrc) = await orcamentos.SimularOrcamentoAsync(op.OficinaId, texto, audio, mime, ct);
+        if (previaOrc is null)
         {
             var msg = pedido.MensagemAoUsuario ?? "Me conte o que vai fabricar (móvel, medidas, material, dias de trabalho) que eu monto o orçamento. /ajuda";
-            if (avisos.Count > 0) msg += "\n\n⚠️ Avisos:\n" + string.Join("\n", avisos.Select(a => "• " + a));
             return [RespostaSaida.Texto(Formatacao.H(msg))];
         }
 
-        var oficina = await repo.ObterOficinaAsync(op.OficinaId, ct);
         var respostas = new List<RespostaSaida>();
         if (pedido.Transcricao is not null && audio is not null)
             respostas.Add(RespostaSaida.Texto($"🎙️ <i>{Formatacao.H(pedido.Transcricao)}</i>"));
 
-        var resumo = Formatacao.ResumoInterno(orc, oficina);
-        if (avisos.Count > 0) resumo += "\n\n⚠️ <b>Avisos:</b>\n" + string.Join("\n", avisos.Select(a => "• " + Formatacao.H(a)));
+        var original = texto ?? pedido.Transcricao ?? "(áudio)";
+        var prevOrcId = RegistrarPreviaCanal(new PreviaPendenteCanal(op.OficinaId, op.Id, "orcamento", DateTimeOffset.UtcNow, PreviaOrcamento: previaOrc, PedidoOriginal: original));
+        var textoPrevia = $"📋 <b>Rascunho de Orçamento (aguardando sua aprovação)</b>\n\n<pre>{Formatacao.H(previaOrc.ResumoTexto)}</pre>\n\n<b>Posso salvar na esteira?</b>";
 
-        respostas.Add(RespostaSaida.Texto(resumo,
-            new Botao("📄 PDF do cliente", $"orc:g:{orc.Id}"),
-            new Botao("🔨 Ficha de Corte / OS", $"orc:os:{orc.Id}"),
-            new Botao("📋 Pedido Madeireira", $"orc:m:{orc.Id}"),
-            new Botao("✅ Aprovar (Baixa Estoque)", $"orc:st:aprovado:{orc.Id}"),
-            new Botao("🗑️ Cancelar", $"orc:st:cancelado:{orc.Id}")));
+        respostas.Add(RespostaSaida.Texto(textoPrevia,
+            new Botao("✅ Salvar Orçamento", $"orc_prev:ok:{prevOrcId}"),
+            new Botao("❌ Descartar", $"orc_prev:x:{prevOrcId}")));
         return respostas;
     }
 
@@ -567,11 +633,11 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
                 var nota = await repo.ObterNotaFiscalAsync(op.OficinaId, id, ct);
                 if (nota is null || nota.Status != "pendente") return [RespostaSaida.Texto("Essa nota já foi processada.")];
                 await orcamentos.ImportarNotaAsync(op.OficinaId, nota.Fornecedor, nota.Itens, "nota_fiscal", ct);
-                await repo.AtualizarStatusNotaFiscalAsync(id, "aplicada", ct);
+                await repo.AtualizarStatusNotaFiscalAsync(op.OficinaId, id, "aplicada", ct);
                 return [RespostaSaida.Texto($"✅ {nota.Itens.Count} item(ns) atualizado(s) e dado entrada no estoque.")];
             }
             case ("nf", "x"):
-                await repo.AtualizarStatusNotaFiscalAsync(id, "descartada", ct);
+                await repo.AtualizarStatusNotaFiscalAsync(op.OficinaId, id, "descartada", ct);
                 return [RespostaSaida.Texto("Nota descartada.")];
             case ("orc", "g"):
             {
@@ -611,8 +677,53 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
                 return [RespostaSaida.Texto("Ação de status inválida.")];
             }
             case ("orc", "x"):
-                await repo.AtualizarStatusOrcamentoAsync(id, "cancelado", ct);
+                await repo.AtualizarStatusOrcamentoAsync(op.OficinaId, id, "cancelado", ct);
                 return [RespostaSaida.Texto("Orçamento cancelado.")];
+            case ("orc_prev", "ok"):
+            {
+                if (!PreviasPendentes.TryRemove(id, out var prev) || prev.OficinaId != op.OficinaId || prev.PreviaOrcamento is null)
+                    return [RespostaSaida.Texto("Esta prévia de orçamento já foi processada ou expirou.")];
+
+                var (orc, avisos) = await orcamentos.ConfirmarOrcamentoPreviaAsync(
+                    op.OficinaId, op.Id, prev.PreviaOrcamento.Cliente, prev.PreviaOrcamento.DiasTrabalho,
+                    prev.PreviaOrcamento.Pedido, prev.PedidoOriginal ?? "", ct);
+                var oficina = await repo.ObterOficinaAsync(op.OficinaId, ct);
+                var resumo = Formatacao.ResumoInterno(orc, oficina);
+                if (avisos.Count > 0) resumo += "\n\n⚠️ <b>Avisos:</b>\n" + string.Join("\n", avisos.Select(a => "• " + Formatacao.H(a)));
+
+                return [RespostaSaida.Texto($"🎉 <b>Orçamento #{orc.Numero} salvo na esteira!</b>\n\n" + resumo,
+                    new Botao("📄 PDF do cliente", $"orc:g:{orc.Id}"),
+                    new Botao("🔨 Ficha de Corte / OS", $"orc:os:{orc.Id}"),
+                    new Botao("📋 Pedido Madeireira", $"orc:m:{orc.Id}"),
+                    new Botao("✅ Aprovar (Baixa Estoque)", $"orc:st:aprovado:{orc.Id}"),
+                    new Botao("🗑️ Cancelar", $"orc:st:cancelado:{orc.Id}"))];
+            }
+            case ("orc_prev", "x"):
+                PreviasPendentes.TryRemove(id, out _);
+                return [RespostaSaida.Texto("Rascunho de orçamento descartado (não foi salvo).")];
+            case ("est_prev", "ok"):
+            {
+                if (!PreviasPendentes.TryRemove(id, out var prev) || prev.OficinaId != op.OficinaId || prev.PreviaEstoque is null)
+                    return [RespostaSaida.Texto("Esta prévia de estoque já foi processada ou expirou.")];
+
+                var (_, msgEst) = await erp.ConfirmarMovimentacaoEstoqueAsync(
+                    op.OficinaId, prev.PreviaEstoque.TipoOperacao, prev.PreviaEstoque.FornecedorOuMotivo, prev.PreviaEstoque.Itens, ct);
+                return [RespostaSaida.Texto(Formatacao.H(msgEst))];
+            }
+            case ("est_prev", "x"):
+                PreviasPendentes.TryRemove(id, out _);
+                return [RespostaSaida.Texto("Movimentação de estoque descartada.")];
+            case ("cx_prev", "ok"):
+            {
+                if (!PreviasPendentes.TryRemove(id, out var prev) || prev.OficinaId != op.OficinaId || prev.PreviaCaixa is null)
+                    return [RespostaSaida.Texto("Esta prévia de caixa já foi processada ou expirou.")];
+
+                var (_, msgCx) = await erp.ConfirmarLancamentoCaixaAsync(op.OficinaId, prev.PreviaCaixa, ct);
+                return [RespostaSaida.Texto(Formatacao.H(msgCx))];
+            }
+            case ("cx_prev", "x"):
+                PreviasPendentes.TryRemove(id, out _);
+                return [RespostaSaida.Texto("Lançamento no Caixa descartado.")];
             default:
                 return [RespostaSaida.Texto("Ação desconhecida.")];
         }
@@ -753,6 +864,8 @@ public sealed class AssistenteErpService(IRepositorio repo, IAssistenteIa ia, Or
     public const string FerramentaEstoque = "consultar_estoque";
     public const string FerramentaOrcamentos = "listar_orcamentos";
     public const string FerramentaPadroes = "consultar_padroes";
+    public const string FerramentaCliente = "consultar_cliente";
+    public const string FerramentaCaixa = "resumo_do_caixa";
 
     /// <summary>
     /// Ferramenta de leitura real: consultar_estoque (filtrada por oficinaId).
@@ -769,10 +882,20 @@ public sealed class AssistenteErpService(IRepositorio repo, IAssistenteIa ia, Or
 
         var mapeados = insumos.Select(i =>
         {
-            var situacao = i.QuantidadeEstoque <= 0
-                ? "ZERADO"
-                : (i.QuantidadeEstoque <= i.EstoqueMinimo ? "ABAIXO_DO_MINIMO" : "OK");
-            var falta = Math.Max(0m, i.EstoqueMinimo - i.QuantidadeEstoque);
+            string situacao;
+            decimal falta;
+            if (!i.ControlarEstoque)
+            {
+                situacao = "SOB_DEMANDA";
+                falta = 0m;
+            }
+            else
+            {
+                situacao = i.QuantidadeEstoque <= 0
+                    ? "ZERADO"
+                    : (i.QuantidadeEstoque <= i.EstoqueMinimo ? "ABAIXO_DO_MINIMO" : "OK");
+                falta = Math.Max(0m, i.EstoqueMinimo - i.QuantidadeEstoque);
+            }
             return new ItemEstoqueConsulta
             {
                 Id = i.Id,
@@ -1278,6 +1401,8 @@ public sealed class AssistenteErpService(IRepositorio repo, IAssistenteIa ia, Or
         ResultadoConsultaEstoque? dadosEstoque = null;
         ResultadoListarOrcamentos? dadosOrcamentos = null;
         ResultadoConsultarPadroes? dadosPadroes = null;
+        ResultadoConsultarClientes? dadosClientes = null;
+        ResultadoResumoCaixa? dadosCaixa = null;
 
         if (ferramentas.Contains(FerramentaEstoque, StringComparer.OrdinalIgnoreCase))
             dadosEstoque = await ConsultarEstoqueAsync(oficinaId, ajustada.FiltroBusca, ct);
@@ -1287,6 +1412,12 @@ public sealed class AssistenteErpService(IRepositorio repo, IAssistenteIa ia, Or
 
         if (ferramentas.Contains(FerramentaPadroes, StringComparer.OrdinalIgnoreCase))
             dadosPadroes = await ConsultarPadroesAsync(oficinaId, ajustada.FiltroBusca, ct);
+
+        if (ferramentas.Contains(FerramentaCliente, StringComparer.OrdinalIgnoreCase))
+            dadosClientes = await ConsultarClientesAsync(oficinaId, ajustada.FiltroBusca, ct);
+
+        if (ferramentas.Contains(FerramentaCaixa, StringComparer.OrdinalIgnoreCase))
+            dadosCaixa = await ConsultarResumoCaixaAsync(oficinaId, ajustada.FiltroBusca, ct);
 
         var pediuListaComprasOuFalta = EhPerguntaDeFaltaOuListaCompras(pergunta);
         var textoWhatsApp = pediuListaComprasOuFalta ? dadosEstoque?.ListaComprasMadeireira?.TextoProntoWhatsApp : null;
@@ -1312,7 +1443,9 @@ public sealed class AssistenteErpService(IRepositorio repo, IAssistenteIa ia, Or
         {
             consultar_estoque = dadosEstoque,
             listar_orcamentos = dadosOrcamentos,
-            consultar_padroes = dadosPadroes
+            consultar_padroes = dadosPadroes,
+            consultar_cliente = dadosClientes,
+            resumo_do_caixa = dadosCaixa
         }, JsonErp);
 
         try
@@ -1326,7 +1459,7 @@ public sealed class AssistenteErpService(IRepositorio repo, IAssistenteIa ia, Or
             // Fallback determinístico com os dados reais do banco caso a API externa oscile.
         }
 
-        return (FormatarRespostaObjetivaFallback(dadosEstoque, dadosOrcamentos, dadosPadroes), ferramentas, textoWhatsApp);
+        return (FormatarRespostaObjetivaFallback(dadosEstoque, dadosOrcamentos, dadosPadroes, dadosClientes, dadosCaixa), ferramentas, textoWhatsApp);
     }
 
     private static bool EhPerguntaDeFaltaOuListaCompras(string pergunta)
@@ -1478,6 +1611,11 @@ public sealed class AssistenteErpService(IRepositorio repo, IAssistenteIa ia, Or
         if (Regex.IsMatch(norm, @"\b(chegaram|chegou|comprei|compramos|dar entrada|da entrada|lancar entrada|dar baixa|da baixa|baixar do estoque|retira do estoque|retirar do estoque)\b"))
             return new IntencaoAssistente { Intencao = "movimentacao_estoque", Ferramentas = [] };
 
+        // Lançamento explícito no Caixa (pagamento recebido ou despesa com valor)
+        var temValor = Regex.IsMatch(norm, @"\b\d+([.,]\d+)?\b");
+        if (temValor && Regex.IsMatch(norm, @"\b(recebi|recebemos|pagou|paguei|lancar no caixa|lanca no caixa|registrar pagamento|quitar|quitou|despesa de|gastei)\b"))
+            return new IntencaoAssistente { Intencao = "lancamento_caixa", Ferramentas = [] };
+
         var ferramentas = InferirFerramentasPorTexto(norm);
         var parecePergunta = texto.Contains('?') ||
             Regex.IsMatch(norm, @"\b(o que|oq|quais|qual|quanto|quantos|quantas|temos|tenho|tem |falta|faltam|faltando|zerado|zerados|abaixo do minimo|listar|liste|mostra|mostre|resumo|status|valor da esteira|faturamento|lucro|lista de compra|lista de compras|madeireira|preciso comprar)\b");
@@ -1499,6 +1637,12 @@ public sealed class AssistenteErpService(IRepositorio repo, IAssistenteIa ia, Or
 
         if (Regex.IsMatch(norm, @"\b(padrao|padroes|regra|regras|diretriz|diretrizes|construtiv|diaria|margem|taxa|taxas|aproveitamento|prazo)\b"))
             f.Add(FerramentaPadroes);
+
+        if (Regex.IsMatch(norm, @"\b(cliente|clientes|deve|devendo|falta pagar|historico d|whatsapp d|telefone d|endereco d)\b"))
+            f.Add(FerramentaCliente);
+
+        if (Regex.IsMatch(norm, @"\b(caixa|entrou|saiu|despesa|despesas|a receber|recebido|saldo do mes|financeiro|faturamento do mes)\b"))
+            f.Add(FerramentaCaixa);
 
         return f;
     }
@@ -1524,10 +1668,214 @@ public sealed class AssistenteErpService(IRepositorio repo, IAssistenteIa ia, Or
         return intencao with { Intencao = "consulta_erp", Ferramentas = todas };
     }
 
+    public async Task<ResultadoConsultarClientes> ConsultarClientesAsync(Guid oficinaId, string? filtroBusca, CancellationToken ct)
+    {
+        var clientes = await repo.ListarClientesAsync(oficinaId, ct);
+        var orcs = await repo.ListarOrcamentosAsync(oficinaId, 100, ct);
+        var caixa = await repo.ListarCaixaAsync(oficinaId, null, null, "entrada", 500, ct);
+
+        var entradasPorOrc = caixa
+            .Where(m => m.OrcamentoId.HasValue)
+            .GroupBy(m => m.OrcamentoId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Valor));
+
+        var entradasDiretasPorCliente = caixa
+            .Where(m => !m.OrcamentoId.HasValue && m.ClienteId.HasValue)
+            .GroupBy(m => m.ClienteId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Valor));
+
+        var itens = clientes.Select(c =>
+        {
+            var orcsCli = orcs.Where(o =>
+                o.ClienteId == c.Id ||
+                (!o.ClienteId.HasValue && Normalizador.Normalizar(o.ClienteNome) == c.NomeNormalizado)).ToList();
+
+            var aprovados = orcsCli.Where(o => o.Status is "aprovado" or "em_producao" or "pronto" or "entregue").ToList();
+            var totalAprovado = aprovados.Sum(o => o.PrecoFinal);
+            var recebido = aprovados.Sum(o => entradasPorOrc.GetValueOrDefault(o.Id, 0m)) + entradasDiretasPorCliente.GetValueOrDefault(c.Id, 0m);
+            var falta = Math.Max(0m, Math.Round(totalAprovado - recebido, 2));
+
+            return new ClienteConsultaItem
+            {
+                Id = c.Id,
+                Nome = c.Nome,
+                Whatsapp = c.Whatsapp,
+                Endereco = c.Endereco,
+                TotalOrcamentos = orcsCli.Count,
+                TotalAprovados = aprovados.Count,
+                ValorAprovado = Math.Round(totalAprovado, 2),
+                ValorRecebido = Math.Round(recebido, 2),
+                FaltaReceber = falta,
+                OrcamentosResumo = orcsCli.Take(8).Select(o => $"#{o.Numero} ({o.Projeto?.Ambiente ?? "Móveis"}): {Formatacao.Moeda(o.PrecoFinal)} [{o.Status}]").ToList()
+            };
+        }).ToList();
+
+        var totalPendentes = itens.Count(i => i.FaltaReceber > 0);
+        var totalGeral = Math.Round(itens.Sum(i => i.FaltaReceber), 2);
+
+        if (!string.IsNullOrWhiteSpace(filtroBusca))
+        {
+            var termo = Normalizador.Normalizar(filtroBusca);
+            var filtrados = itens.Where(c =>
+                Normalizador.Normalizar(c.Nome).Contains(termo) ||
+                (!string.IsNullOrWhiteSpace(c.Whatsapp) && c.Whatsapp.Contains(termo))).ToList();
+            if (filtrados.Count > 0)
+                itens = filtrados;
+        }
+
+        return new ResultadoConsultarClientes
+        {
+            TotalClientes = clientes.Count,
+            TotalComSaldoPendente = totalPendentes,
+            TotalAReceberGeral = totalGeral,
+            Clientes = itens.Take(30).ToList()
+        };
+    }
+
+    public async Task<ResultadoResumoCaixa> ConsultarResumoCaixaAsync(Guid oficinaId, string? filtroBusca, CancellationToken ct)
+    {
+        var hojeBr = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-3)).DateTime);
+        var inicio = new DateOnly(hojeBr.Year, hojeBr.Month, 1);
+        var fim = inicio.AddMonths(1).AddDays(-1);
+
+        var movsMes = await repo.ListarCaixaAsync(oficinaId, inicio, fim, null, 200, ct);
+        var movsEntradas = await repo.ListarCaixaAsync(oficinaId, null, null, "entrada", 500, ct);
+        var orcs = await repo.ListarOrcamentosAsync(oficinaId, 100, ct);
+        var clientes = await repo.ListarClientesAsync(oficinaId, ct);
+
+        var orcsPorId = orcs.ToDictionary(o => o.Id);
+        var clientesPorId = clientes.ToDictionary(c => c.Id);
+
+        var entradas = movsMes.Where(m => m.Tipo == "entrada").Sum(m => m.Valor);
+        var saidas = movsMes.Where(m => m.Tipo == "saida").Sum(m => m.Valor);
+        var despMaterial = movsMes.Where(m => m.Tipo == "saida" && m.Categoria == "material").Sum(m => m.Valor);
+
+        var entradasPorOrc = movsEntradas
+            .Where(m => m.OrcamentoId.HasValue)
+            .GroupBy(m => m.OrcamentoId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Valor));
+
+        var aReceber = orcs
+            .Where(o => o.Status is "aprovado" or "em_producao" or "pronto" or "entregue")
+            .Select(o =>
+            {
+                var rec = entradasPorOrc.GetValueOrDefault(o.Id, 0m);
+                var falta = Math.Max(0m, Math.Round(o.PrecoFinal - rec, 2));
+                return new AReceberConsultaItem
+                {
+                    Numero = o.Numero,
+                    ClienteNome = o.ClienteNome,
+                    Ambiente = o.Projeto?.Ambiente ?? "Móveis sob medida",
+                    Status = o.Status,
+                    ValorTotal = Math.Round(o.PrecoFinal, 2),
+                    ValorRecebido = Math.Round(rec, 2),
+                    FaltaReceber = falta
+                };
+            })
+            .Where(x => x.FaltaReceber > 0)
+            .ToList();
+
+        return new ResultadoResumoCaixa
+        {
+            MesReferencia = $"{inicio:yyyy-MM}",
+            EntradasMes = Math.Round(entradas, 2),
+            SaidasMes = Math.Round(saidas, 2),
+            DespesasMaterialMes = Math.Round(despMaterial, 2),
+            SaldoMes = Math.Round(entradas - saidas, 2),
+            TotalAReceber = Math.Round(aReceber.Sum(x => x.FaltaReceber), 2),
+            AReceberPorOrcamento = aReceber.Take(20).ToList(),
+            UltimasMovimentacoes = movsMes.Take(20).Select(m =>
+            {
+                OrcamentoSalvo? orc = null;
+                if (m.OrcamentoId is { } oid) orcsPorId.TryGetValue(oid, out orc);
+                Cliente? cli = null;
+                if (m.ClienteId is { } cid) clientesPorId.TryGetValue(cid, out cli);
+                return new MovimentacaoCaixaConsultaItem
+                {
+                    Data = m.DataMovimentacao.ToString("dd/MM/yyyy"),
+                    Tipo = m.Tipo,
+                    Categoria = m.Categoria,
+                    FormaPagamento = m.FormaPagamento,
+                    Descricao = m.Descricao,
+                    Valor = m.Valor,
+                    ClienteNome = cli?.Nome ?? orc?.ClienteNome,
+                    OrcamentoNumero = orc?.Numero
+                };
+            }).ToList()
+        };
+    }
+
+    public async Task<(LancamentoCaixaExtraido Extraido, PreviaLancamentoCaixa? Previa)> PrepararPreviaLancamentoCaixaAsync(
+        Guid oficinaId, string texto, CancellationToken ct)
+    {
+        var clientes = await repo.ListarClientesAsync(oficinaId, ct);
+        var orcs = await repo.ListarOrcamentosAsync(oficinaId, 40, ct);
+
+        var sbCtx = new StringBuilder();
+        sbCtx.AppendLine("Clientes: " + string.Join(", ", clientes.Take(30).Select(c => c.Nome)));
+        sbCtx.AppendLine("Orçamentos recentes: " + string.Join(", ", orcs.Take(25).Select(o => $"#{o.Numero} ({o.ClienteNome} - {Formatacao.Moeda(o.PrecoFinal)})")));
+
+        var extraido = await ia.InterpretarLancamentoCaixaAsync(texto, sbCtx.ToString(), ct);
+        if (!extraido.EhLancamentoValido || extraido.Valor <= 0)
+            return (extraido, null);
+
+        var avisos = new List<string>();
+        OrcamentoSalvo? orcVinculado = null;
+        if (extraido.OrcamentoNumero.HasValue)
+            orcVinculado = orcs.FirstOrDefault(o => o.Numero == extraido.OrcamentoNumero.Value);
+
+        Cliente? cliVinculado = null;
+        if (!string.IsNullOrWhiteSpace(extraido.ClienteNome))
+        {
+            var normCli = Normalizador.Normalizar(extraido.ClienteNome);
+            cliVinculado = clientes.FirstOrDefault(c => c.NomeNormalizado == normCli)
+                ?? clientes.FirstOrDefault(c => c.NomeNormalizado.Contains(normCli));
+        }
+        if (cliVinculado is null && orcVinculado?.ClienteId is { } cid)
+            cliVinculado = clientes.FirstOrDefault(c => c.Id == cid);
+
+        var hojeStr = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-3)).DateTime).ToString("yyyy-MM-dd");
+        var dataMov = DateOnly.TryParse(extraido.DataMovimentacao, out var dtOk) ? dtOk.ToString("yyyy-MM-dd") : hojeStr;
+
+        if (extraido.OrcamentoNumero.HasValue && orcVinculado is null)
+            avisos.Add($"Orçamento #{extraido.OrcamentoNumero} não encontrado; será lançado sem vínculo de orçamento.");
+
+        return (extraido, new PreviaLancamentoCaixa
+        {
+            Tipo = string.Equals(extraido.Tipo, "saida", StringComparison.OrdinalIgnoreCase) ? "saida" : "entrada",
+            Categoria = string.IsNullOrWhiteSpace(extraido.Categoria) ? "outros" : extraido.Categoria,
+            FormaPagamento = string.IsNullOrWhiteSpace(extraido.FormaPagamento) ? "pix" : extraido.FormaPagamento,
+            Descricao = string.IsNullOrWhiteSpace(extraido.Descricao) ? (extraido.Tipo == "saida" ? "Saída no Caixa" : "Recebimento") : extraido.Descricao.Trim(),
+            Valor = Math.Round(extraido.Valor, 2, MidpointRounding.AwayFromZero),
+            DataMovimentacao = dataMov,
+            OrcamentoId = orcVinculado?.Id,
+            OrcamentoNumero = orcVinculado?.Numero,
+            ClienteId = cliVinculado?.Id,
+            ClienteNome = cliVinculado?.Nome ?? extraido.ClienteNome,
+            Avisos = avisos
+        });
+    }
+
+    public async Task<(Guid Id, string Mensagem)> ConfirmarLancamentoCaixaAsync(Guid oficinaId, PreviaLancamentoCaixa previa, CancellationToken ct)
+    {
+        var dataMov = DateOnly.TryParse(previa.DataMovimentacao, out var dt)
+            ? dt
+            : DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-3)).DateTime);
+
+        var salva = await repo.CriarMovimentacaoCaixaAsync(
+            oficinaId, previa.OrcamentoId, previa.ClienteId, previa.Tipo, previa.Categoria,
+            previa.FormaPagamento, previa.Descricao, previa.Valor, dataMov, ct);
+
+        var sinal = salva.Tipo == "saida" ? "📤 Saída" : "📥 Entrada";
+        return (salva.Id, $"✅ {sinal} de {Formatacao.Moeda(salva.Valor)} registrada no Caixa ({salva.Descricao})!");
+    }
+
     private static string FormatarRespostaObjetivaFallback(
         ResultadoConsultaEstoque? estoque,
         ResultadoListarOrcamentos? orcamentos,
-        ResultadoConsultarPadroes? padroes)
+        ResultadoConsultarPadroes? padroes,
+        ResultadoConsultarClientes? clientes = null,
+        ResultadoResumoCaixa? caixa = null)
     {
         var sb = new StringBuilder();
         if (estoque is not null)
@@ -1554,6 +1902,18 @@ public sealed class AssistenteErpService(IRepositorio repo, IAssistenteIa ia, Or
             sb.AppendLine($"• Padrões construtivos: {padroes.TotalPadroesAtivos} ativo(s) de {padroes.TotalPadroes} cadastrado(s).");
             foreach (var p in padroes.Padroes)
                 sb.AppendLine($"  - {(p.Ativo ? "[ATIVO]" : "[INATIVO]")} {p.Titulo} ({p.Categoria})");
+            sb.AppendLine();
+        }
+        if (clientes is not null)
+        {
+            sb.AppendLine($"👥 Clientes ({clientes.TotalClientes} cadastrado(s) | A receber geral: {Formatacao.Moeda(clientes.TotalAReceberGeral)}):");
+            foreach (var c in clientes.Clientes.Take(10))
+                sb.AppendLine($"  - {c.Nome}: aprovado {Formatacao.Moeda(c.ValorAprovado)} | recebido {Formatacao.Moeda(c.ValorRecebido)} | falta {Formatacao.Moeda(c.FaltaReceber)}");
+            sb.AppendLine();
+        }
+        if (caixa is not null)
+        {
+            sb.AppendLine($"💰 Caixa ({caixa.MesReferencia}): Entradas {Formatacao.Moeda(caixa.EntradasMes)} | Saídas {Formatacao.Moeda(caixa.SaidasMes)} | Saldo {Formatacao.Moeda(caixa.SaldoMes)} | A receber {Formatacao.Moeda(caixa.TotalAReceber)}");
         }
         return sb.ToString().Trim();
     }

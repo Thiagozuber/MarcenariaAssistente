@@ -42,6 +42,24 @@ public sealed record ConviteCadastro
     public DateTimeOffset CriadoEm { get; init; }
 }
 
+public sealed record ResetSenhaToken(
+    Guid Id,
+    Guid UsuarioId,
+    Guid OficinaId,
+    string TokenHash,
+    DateTimeOffset ExpiraEm,
+    DateTimeOffset? UsadoEm,
+    DateTimeOffset CriadoEm
+);
+
+public sealed record OficinaResumoAdmin(
+    Guid Id,
+    string Nome,
+    string Nicho,
+    string? Contato,
+    DateTimeOffset CriadoEm
+);
+
 // ---------------- Dados persistidos ----------------
 
 public sealed record Operador(Guid Id, Guid OficinaId, string Nome);
@@ -72,7 +90,9 @@ public sealed record Oficina
 {
     public Guid Id { get; init; }
     public string Nome { get; init; } = "";
+    public string Nicho { get; init; } = "marcenaria";
     public string? Contato { get; init; }
+    // [FUTURO - Item 2] Chaves de IA por oficina (gemini_api_key_enc / groq_api_key_enc / ia_provedor_preferido) reservadas no banco.
     public string? LogoUrl { get; init; }
     public string? CorPrimaria { get; init; }
     public decimal ValorDiariaOficina { get; init; }
@@ -114,10 +134,24 @@ public sealed record Insumo
     public decimal QuantidadeEstoque { get; init; }
     public decimal EstoqueMinimo { get; init; }
     public bool Padrao { get; init; }
+    public bool ControlarEstoque { get; init; } = true;
     public DateTimeOffset AtualizadoEm { get; init; }
 
     public InsumoPreco ParaPreco() => new(Id.ToString(), Nome, Unidade, PrecoCusto);
 }
+
+public sealed record EstoqueMovimentacaoItem(
+    long Id,
+    Guid OficinaId,
+    Guid InsumoId,
+    Guid? OrcamentoId,
+    string Tipo,
+    decimal Quantidade,
+    decimal QuantidadeAnterior,
+    decimal QuantidadeAtual,
+    string? Motivo,
+    DateTimeOffset RegistradoEm
+);
 
 public sealed record ItemNotaFiscal
 {
@@ -142,12 +176,43 @@ public sealed record OrcamentoSalvo
 {
     public Guid Id { get; init; }
     public Guid OficinaId { get; init; }
+    public Guid? ClienteId { get; init; }
     public long Numero { get; init; }
     public string ClienteNome { get; init; } = "";
     public PedidoInterpretado Projeto { get; init; } = new();
     public ResultadoOrcamento Calculo { get; init; } = null!;
     public decimal PrecoFinal { get; init; }
     public string Status { get; init; } = "rascunho";
+    public DateTimeOffset CriadoEm { get; init; }
+}
+
+public sealed record Cliente
+{
+    public Guid Id { get; init; }
+    public Guid OficinaId { get; init; }
+    public string Nome { get; init; } = "";
+    public string NomeNormalizado { get; init; } = "";
+    public string? Whatsapp { get; init; }
+    public string? Email { get; init; }
+    public string? Endereco { get; init; }
+    public string? Observacoes { get; init; }
+    public bool Ativo { get; init; } = true;
+    public DateTimeOffset CriadoEm { get; init; }
+    public DateTimeOffset AtualizadoEm { get; init; }
+}
+
+public sealed record CaixaMovimentacao
+{
+    public Guid Id { get; init; }
+    public Guid OficinaId { get; init; }
+    public Guid? OrcamentoId { get; init; }
+    public Guid? ClienteId { get; init; }
+    public string Tipo { get; init; } = "entrada";
+    public string Categoria { get; init; } = "outros";
+    public string FormaPagamento { get; init; } = "pix";
+    public string Descricao { get; init; } = "";
+    public decimal Valor { get; init; }
+    public DateOnly DataMovimentacao { get; init; }
     public DateTimeOffset CriadoEm { get; init; }
 }
 
@@ -482,5 +547,93 @@ public sealed record PreviaMovimentacaoEstoque
     public required string TipoOperacao { get; init; }
     public required string FornecedorOuMotivo { get; init; }
     public required List<ItemMovimentacaoPrevia> Itens { get; init; }
+    public required List<string> Avisos { get; init; }
+}
+
+// ---------------- Etapa 4: IA conectada a Clientes & Caixa ----------------
+
+public sealed record ClienteConsultaItem
+{
+    public Guid Id { get; init; }
+    public string Nome { get; init; } = "";
+    public string? Whatsapp { get; init; }
+    public string? Endereco { get; init; }
+    public int TotalOrcamentos { get; init; }
+    public int TotalAprovados { get; init; }
+    public decimal ValorAprovado { get; init; }
+    public decimal ValorRecebido { get; init; }
+    public decimal FaltaReceber { get; init; }
+    public List<string> OrcamentosResumo { get; init; } = [];
+}
+
+public sealed record ResultadoConsultarClientes
+{
+    public int TotalClientes { get; init; }
+    public int TotalComSaldoPendente { get; init; }
+    public decimal TotalAReceberGeral { get; init; }
+    public List<ClienteConsultaItem> Clientes { get; init; } = [];
+}
+
+public sealed record AReceberConsultaItem
+{
+    public long Numero { get; init; }
+    public string ClienteNome { get; init; } = "";
+    public string Ambiente { get; init; } = "";
+    public string Status { get; init; } = "";
+    public decimal ValorTotal { get; init; }
+    public decimal ValorRecebido { get; init; }
+    public decimal FaltaReceber { get; init; }
+}
+
+public sealed record MovimentacaoCaixaConsultaItem
+{
+    public string Data { get; init; } = "";
+    public string Tipo { get; init; } = "";
+    public string Categoria { get; init; } = "";
+    public string FormaPagamento { get; init; } = "";
+    public string Descricao { get; init; } = "";
+    public decimal Valor { get; init; }
+    public string? ClienteNome { get; init; }
+    public long? OrcamentoNumero { get; init; }
+}
+
+public sealed record ResultadoResumoCaixa
+{
+    public string MesReferencia { get; init; } = "";
+    public decimal EntradasMes { get; init; }
+    public decimal SaidasMes { get; init; }
+    public decimal DespesasMaterialMes { get; init; }
+    public decimal SaldoMes { get; init; }
+    public decimal TotalAReceber { get; init; }
+    public List<AReceberConsultaItem> AReceberPorOrcamento { get; init; } = [];
+    public List<MovimentacaoCaixaConsultaItem> UltimasMovimentacoes { get; init; } = [];
+}
+
+public sealed record LancamentoCaixaExtraido
+{
+    public bool EhLancamentoValido { get; init; }
+    public string Tipo { get; init; } = "entrada";
+    public string Categoria { get; init; } = "outros";
+    public string FormaPagamento { get; init; } = "pix";
+    public string Descricao { get; init; } = "";
+    public decimal Valor { get; init; }
+    public string? DataMovimentacao { get; init; }
+    public long? OrcamentoNumero { get; init; }
+    public string? ClienteNome { get; init; }
+    public string? MensagemAoUsuario { get; init; }
+}
+
+public sealed record PreviaLancamentoCaixa
+{
+    public required string Tipo { get; init; }
+    public required string Categoria { get; init; }
+    public required string FormaPagamento { get; init; }
+    public required string Descricao { get; init; }
+    public required decimal Valor { get; init; }
+    public required string DataMovimentacao { get; init; }
+    public Guid? OrcamentoId { get; init; }
+    public long? OrcamentoNumero { get; init; }
+    public Guid? ClienteId { get; init; }
+    public string? ClienteNome { get; init; }
     public required List<string> Avisos { get; init; }
 }

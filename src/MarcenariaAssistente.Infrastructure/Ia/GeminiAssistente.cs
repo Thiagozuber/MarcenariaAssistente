@@ -178,6 +178,29 @@ public sealed class GeminiAssistente(
         return await GerarAsync<MovimentacaoEstoqueExtraida>(Prompts.MovimentacaoEstoque, partes, Schemas.MovimentacaoEstoque, ct);
     }
 
+    public async Task<LancamentoCaixaExtraido> InterpretarLancamentoCaixaAsync(string texto, string contextoClientesOrcamentos, CancellationToken ct)
+    {
+        var entrada = $"""
+            CLIENTES E ORÇAMENTOS RECENTES DA OFICINA:
+            {contextoClientesOrcamentos}
+
+            COMANDO DO USUÁRIO:
+            \"\"\"
+            {texto}
+            \"\"\"
+            """;
+
+        if (transcritorAudio.Configurado)
+        {
+            var g = await transcritorAudio.EstruturarAsync<LancamentoCaixaExtraido>(Prompts.LancamentoCaixa, entrada, Schemas.LancamentoCaixa, ct);
+            if (g is not null)
+                return g;
+        }
+
+        var partes = new JsonArray { new JsonObject { ["text"] = entrada } };
+        return await GerarAsync<LancamentoCaixaExtraido>(Prompts.LancamentoCaixa, partes, Schemas.LancamentoCaixa, ct);
+    }
+
     public async Task<IaDiagnostico> DiagnosticarAsync(CancellationToken ct)
     {
         var o = opcoes.Value;
