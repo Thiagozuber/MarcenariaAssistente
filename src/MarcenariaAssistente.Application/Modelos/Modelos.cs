@@ -2,6 +2,46 @@ using MarcenariaAssistente.Domain.Precificacao;
 
 namespace MarcenariaAssistente.Application.Modelos;
 
+// ---------------- Autenticação & SaaS Multi-tenant ----------------
+
+public sealed record UsuarioSessao(
+    Guid Id,
+    Guid OficinaId,
+    string Nome,
+    string Email,
+    string Papel,
+    bool Ativo
+);
+
+public sealed record Usuario(
+    Guid Id,
+    Guid OficinaId,
+    string Nome,
+    string Email,
+    string SenhaHash,
+    string Papel,
+    bool Ativo,
+    DateTimeOffset CriadoEm,
+    DateTimeOffset AtualizadoEm
+);
+
+public sealed record ConviteCadastro
+{
+    public Guid Id { get; init; }
+    public string Codigo { get; init; } = "";
+    public Guid? OficinaId { get; init; }
+    public Guid? CriadoPorId { get; init; }
+    public string? EmailDestinatario { get; init; }
+    public string? NomeDestinatario { get; init; }
+    public string Papel { get; init; } = "operador";
+    public string TipoDestino { get; init; } = "mesma_oficina"; // mesma_oficina | nova_oficina
+    public string Status { get; init; } = "pendente"; // pendente | usado | revogado
+    public DateTimeOffset ExpiraEm { get; init; }
+    public DateTimeOffset? UsadoEm { get; init; }
+    public Guid? UsadoPorId { get; init; }
+    public DateTimeOffset CriadoEm { get; init; }
+}
+
 // ---------------- Dados persistidos ----------------
 
 public sealed record Operador(Guid Id, Guid OficinaId, string Nome);
@@ -53,12 +93,12 @@ public sealed record Oficina
 
     public ParametrosPrecificacao Parametros() => new()
     {
-        ValorDiariaOficina = ValorDiariaOficina,
-        MargemLucroPercentual = MargemLucroPercentual,
-        TaxasPercentual = TaxasPercentual,
-        AproveitamentoChapaPercentual = AproveitamentoChapaPct,
-        PerdaFitaPercentual = PerdaFitaPercentual,
-        InsumosDiversosPercentual = InsumosDiversosPct,
+        ValorDiariaOficina = ValorDiariaOficina > 0 ? ValorDiariaOficina : 400m,
+        MargemLucroPercentual = MargemLucroPercentual >= 0 ? MargemLucroPercentual : 30m,
+        TaxasPercentual = TaxasPercentual >= 0 ? TaxasPercentual : 5m,
+        AproveitamentoChapaPercentual = AproveitamentoChapaPct is >= 50m and <= 100m ? AproveitamentoChapaPct : 82m,
+        PerdaFitaPercentual = PerdaFitaPercentual >= 0 ? PerdaFitaPercentual : 10m,
+        InsumosDiversosPercentual = InsumosDiversosPct >= 0 ? InsumosDiversosPct : 5m,
         PermitirMeiaChapa = PermitirMeiaChapa,
     };
 }
@@ -108,6 +148,30 @@ public sealed record OrcamentoSalvo
     public ResultadoOrcamento Calculo { get; init; } = null!;
     public decimal PrecoFinal { get; init; }
     public string Status { get; init; } = "rascunho";
+    public DateTimeOffset CriadoEm { get; init; }
+}
+
+public sealed record ChatConversa
+{
+    public Guid Id { get; init; }
+    public Guid OficinaId { get; init; }
+    public Guid UsuarioId { get; init; }
+    public string Titulo { get; init; } = "Nova conversa";
+    public string Status { get; init; } = "aberta";
+    public int LimiteMensagens { get; init; } = 50;
+    public int TotalMensagens { get; init; }
+    public DateTimeOffset CriadoEm { get; init; }
+    public DateTimeOffset AtualizadoEm { get; init; }
+}
+
+public sealed record ChatMensagem
+{
+    public Guid Id { get; init; }
+    public Guid ConversaId { get; init; }
+    public Guid OficinaId { get; init; }
+    public string Role { get; init; } = "user"; // user, assistant ou system
+    public string Conteudo { get; init; } = "";
+    public Guid? OrcamentoId { get; init; }
     public DateTimeOffset CriadoEm { get; init; }
 }
 
@@ -251,4 +315,172 @@ public sealed record OrdemDeServicoOficina
     public List<PecaCorte> Pecas { get; init; } = [];
     public List<string> FerragensSeparar { get; init; } = [];
     public List<string> Checklist { get; init; } = [];
+}
+
+// ---------------- Fase 1: Assistente conectado ao ERP (Intenção, Leitura & Prévias) ----------------
+
+public sealed record IntencaoAssistente
+{
+    /// <summary>consulta_erp | orcamento | movimentacao_estoque | conversa_geral</summary>
+    public string Intencao { get; init; } = "orcamento";
+    /// <summary>Ferramentas de leitura selecionadas: consultar_estoque, listar_orcamentos, consultar_padroes</summary>
+    public List<string> Ferramentas { get; init; } = [];
+    public string? FiltroBusca { get; init; }
+}
+
+public sealed record ItemEstoqueConsulta
+{
+    public Guid Id { get; init; }
+    public string Nome { get; init; } = "";
+    public string Categoria { get; init; } = "";
+    public string Unidade { get; init; } = "";
+    public decimal? EspessuraMm { get; init; }
+    public decimal PrecoCusto { get; init; }
+    public decimal QuantidadeEstoque { get; init; }
+    public decimal EstoqueMinimo { get; init; }
+    public bool Padrao { get; init; }
+    public string Situacao { get; init; } = "OK";
+    public decimal FaltaParaMinimo { get; init; }
+}
+
+public sealed record ItemListaComprasConsolidada
+{
+    public string Nome { get; init; } = "";
+    public string Categoria { get; init; } = "outros";
+    public string Unidade { get; init; } = "un";
+    public decimal DemandaOrcamentos { get; init; }
+    public decimal SaldoEstoqueAtual { get; init; }
+    public decimal QuantidadeFaltante { get; init; }
+    public decimal PrecoUnitarioEstimado { get; init; }
+    public decimal SubtotalEstimado { get; init; }
+    public bool NaoCadastradoOuPendente { get; init; }
+    public List<string> OrigemOrcamentos { get; init; } = [];
+}
+
+public sealed record ListaComprasConsolidada
+{
+    public int TotalOrcamentosConsiderados { get; init; }
+    public List<string> OrcamentosReferencia { get; init; } = [];
+    public int TotalItensParaComprar { get; init; }
+    public int TotalItensNaoCadastradosPendentes { get; init; }
+    public decimal CustoEstimadoReposicao { get; init; }
+    public List<ItemListaComprasConsolidada> ItensParaComprar { get; init; } = [];
+    public List<ItemEstoqueConsulta> ReposicaoEstoqueMinimoSemOrcamento { get; init; } = [];
+    public string TextoProntoWhatsApp { get; init; } = "";
+}
+
+public sealed record ResultadoConsultaEstoque
+{
+    public int TotalItensCadastrados { get; init; }
+    public int TotalZerados { get; init; }
+    public int TotalAbaixoDoMinimo { get; init; }
+    public int TotalEmAlerta { get; init; }
+    public int TotalOk { get; init; }
+    public decimal ValorTotalEmEstoque { get; init; }
+    public List<ItemEstoqueConsulta> ItensZerados { get; init; } = [];
+    public List<ItemEstoqueConsulta> ItensAbaixoDoMinimo { get; init; } = [];
+    public List<ItemEstoqueConsulta> Itens { get; init; } = [];
+    public ListaComprasConsolidada? ListaComprasMadeireira { get; init; }
+}
+
+public sealed record ResumoStatusEsteira(string Status, int Quantidade, decimal ValorTotal);
+
+public sealed record OrcamentoConsultaItem
+{
+    public Guid Id { get; init; }
+    public long Numero { get; init; }
+    public string ClienteNome { get; init; } = "";
+    public string Ambiente { get; init; } = "";
+    public decimal PrecoFinal { get; init; }
+    public decimal CustoTotal { get; init; }
+    public decimal LucroEstimado { get; init; }
+    public string Status { get; init; } = "";
+    public string CriadoEmData { get; init; } = "";
+    public int DiasDesdeCriacao { get; init; }
+}
+
+public sealed record ResultadoListarOrcamentos
+{
+    public int TotalOrcamentos { get; init; }
+    public int TotalAtivosNaEsteira { get; init; }
+    public int TotalCancelados { get; init; }
+    public decimal ValorTotalEsteira { get; init; }
+    public decimal CustoTotalEsteira { get; init; }
+    public decimal LucroEstimadoEsteira { get; init; }
+    public int OrcamentosParadosMaisDe5Dias { get; init; }
+    public List<ResumoStatusEsteira> ResumoPorStatus { get; init; } = [];
+    public List<OrcamentoConsultaItem> Orcamentos { get; init; } = [];
+}
+
+public sealed record PadraoConsultaItem(Guid Id, string Titulo, string Categoria, bool Ativo, string Conteudo);
+
+public sealed record ResultadoConsultarPadroes
+{
+    public string NomeOficina { get; init; } = "";
+    public decimal ValorDiariaOficina { get; init; }
+    public decimal MargemLucroPercentual { get; init; }
+    public decimal TaxasPercentual { get; init; }
+    public decimal AproveitamentoChapaPct { get; init; }
+    public decimal PerdaFitaPercentual { get; init; }
+    public int PrazoPadraoDias { get; init; }
+    public string CondicoesPagamento { get; init; } = "";
+    public string? DiretrizesMestreIa { get; init; }
+    public int TotalPadroes { get; init; }
+    public int TotalPadroesAtivos { get; init; }
+    public List<PadraoConsultaItem> Padroes { get; init; } = [];
+}
+
+public sealed record PreviaOrcamentoCalculado
+{
+    public required PedidoInterpretado Pedido { get; init; }
+    public required ResultadoOrcamento Calculo { get; init; }
+    public required string Cliente { get; init; }
+    public required string Ambiente { get; init; }
+    public required decimal DiasTrabalho { get; init; }
+    public required decimal PrecoFinal { get; init; }
+    public required string ResumoTexto { get; init; }
+    public required List<string> Avisos { get; init; }
+}
+
+public sealed record ItemMovimentacaoEstoque
+{
+    public string? InsumoId { get; init; }
+    public string Nome { get; init; } = "";
+    public string Categoria { get; init; } = "outros";
+    public string Unidade { get; init; } = "un";
+    public decimal? EspessuraMm { get; init; }
+    public decimal Quantidade { get; init; }
+    public decimal? PrecoUnitario { get; init; }
+}
+
+public sealed record MovimentacaoEstoqueExtraida
+{
+    public bool EhMovimentacaoValida { get; init; }
+    /// <summary>"entrada" ou "saida"</summary>
+    public string TipoOperacao { get; init; } = "entrada";
+    public string? FornecedorOuMotivo { get; init; }
+    public string? MensagemAoUsuario { get; init; }
+    public List<ItemMovimentacaoEstoque> Itens { get; init; } = [];
+}
+
+public sealed record ItemMovimentacaoPrevia
+{
+    public Guid? InsumoId { get; init; }
+    public string Nome { get; init; } = "";
+    public string Categoria { get; init; } = "outros";
+    public string Unidade { get; init; } = "un";
+    public decimal? EspessuraMm { get; init; }
+    public decimal Quantidade { get; init; }
+    public decimal PrecoUnitario { get; init; }
+    public decimal SaldoAtual { get; init; }
+    public decimal SaldoProjetado { get; init; }
+    public bool NovoCadastro { get; init; }
+}
+
+public sealed record PreviaMovimentacaoEstoque
+{
+    public required string TipoOperacao { get; init; }
+    public required string FornecedorOuMotivo { get; init; }
+    public required List<ItemMovimentacaoPrevia> Itens { get; init; }
+    public required List<string> Avisos { get; init; }
 }

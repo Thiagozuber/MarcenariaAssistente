@@ -14,7 +14,7 @@ namespace MarcenariaAssistente.Api.Mcp;
 /// Cada chave MCP está amarrada a uma oficina (Oficina:Id) - multi-tenant futuro = uma chave por oficina.
 /// </summary>
 [McpServerToolType]
-public sealed class FerramentasMarcenaria(IRepositorio repo, OrcamentoService orcamentos, IOptions<OficinaOptions> oficina)
+public sealed class FerramentasMarcenaria(IRepositorio repo, OrcamentoService orcamentos, AssistenteErpService assistenteErp, IOptions<OficinaOptions> oficina)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = false };
     private static readonly string[] Categorias = ["chapa", "fundo", "fita", "dobradica", "corredica", "puxador", "outros"];
@@ -33,7 +33,7 @@ public sealed class FerramentasMarcenaria(IRepositorio repo, OrcamentoService or
         [Description("Estoque mínimo para alerta (opcional)")] decimal? estoqueMinimo,
         CancellationToken ct)
     {
-        await repo.AtualizarEstoqueInsumoAsync(insumoId, quantidade, estoqueMinimo, ct);
+        await repo.AtualizarEstoqueInsumoAsync(OficinaId, insumoId, quantidade, estoqueMinimo, ct);
         return $"OK - Estoque do insumo {insumoId} atualizado para {quantidade:0.##}";
     }
 
@@ -105,9 +105,9 @@ public sealed class FerramentasMarcenaria(IRepositorio repo, OrcamentoService or
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(pedido) || pedido.Length > 4000) return "Pedido vazio ou longo demais.";
-        var (interpretado, orc) = await orcamentos.InterpretarECalcularAsync(OficinaId, null, pedido, null, null, ct);
+        var (interpretado, orc, avisos) = await orcamentos.InterpretarECalcularAsync(OficinaId, null, pedido, null, null, ct);
         if (orc is null) return interpretado.MensagemAoUsuario ?? "Não foi possível interpretar o pedido.";
-        return JsonSerializer.Serialize(new { orc.Id, orc.Numero, orc.ClienteNome, orc.Projeto, orc.Calculo }, Json);
+        return JsonSerializer.Serialize(new { orc.Id, orc.Numero, orc.ClienteNome, orc.Projeto, orc.Calculo, Avisos = avisos }, Json);
     }
 
     [McpServerTool(Name = "obter_diretrizes_oficina", ReadOnly = true), Description("Obtém as diretrizes construtivas e perfil mestre da marcenaria (estilo ZFit) usadas pela IA para orçar com os padrões do marceneiro.")]
@@ -127,10 +127,19 @@ public sealed class FerramentasMarcenaria(IRepositorio repo, OrcamentoService or
         return "OK - Diretrizes da marcenaria atualizadas com sucesso.";
     }
 
-    [McpServerTool(Name = "listar_orcamentos", ReadOnly = true), Description("Últimos orçamentos (número, cliente, valor, status).")]
+    [McpServerTool(Name = "consultar_estoque", ReadOnly = true), Description("Retorna todos os insumos do estoque, quantidades atuais, estoque mínimo, valor total em estoque e alertas de itens zerados ou abaixo do mínimo.")]
+    public async Task<string> ConsultarEstoque([Description("Filtro opcional por nome ou categoria")] string? busca, CancellationToken ct) =>
+        JsonSerializer.Serialize(await assistenteErp.ConsultarEstoqueAsync(OficinaId, busca, ct), Json);
+
+    [McpServerTool(Name = "consultar_padroes", ReadOnly = true), Description("Retorna os padrões construtivos cadastrados, diretrizes da IA e parâmetros de precificação da oficina.")]
+    public async Task<string> ConsultarPadroes([Description("Filtro opcional por categoria ou título")] string? busca, CancellationToken ct) =>
+        JsonSerializer.Serialize(await assistenteErp.ConsultarPadroesAsync(OficinaId, busca, ct), Json);
+
+    [McpServerTool(Name = "listar_orcamentos", ReadOnly = true), Description("Retorna contagem, status, valor total da esteira, lucro estimado e resumo dos orçamentos da oficina.")]
     public async Task<string> ListarOrcamentos([Description("Quantidade (1-50)")] int limite, CancellationToken ct)
     {
-        var lista = await repo.ListarOrcamentosAsync(OficinaId, Math.Clamp(limite, 1, 50), ct);
-        return JsonSerializer.Serialize(lista.Select(o => new { o.Id, o.Numero, o.ClienteNome, o.PrecoFinal, o.Status, o.CriadoEm }), Json);
+        var resumo = await assistenteErp.ListarOrcamentosAsync(OficinaId, null, ct);
+        var cortado = resumo with { Orcamentos = resumo.Orcamentos.Take(Math.Clamp(limite <= 0 ? 20 : limite, 1, 50)).ToList() };
+        return JsonSerializer.Serialize(cortado, Json);
     }
 }

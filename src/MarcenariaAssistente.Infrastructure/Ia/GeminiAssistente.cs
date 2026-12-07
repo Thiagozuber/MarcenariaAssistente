@@ -105,6 +105,79 @@ public sealed class GeminiAssistente(
         }
     }
 
+    public async Task<IntencaoAssistente> ClassificarIntencaoAsync(string mensagem, string? historico, CancellationToken ct)
+    {
+        var entrada = string.IsNullOrWhiteSpace(historico)
+            ? $"MENSAGEM ATUAL:\n{mensagem}"
+            : $"HISTÓRICO RECENTE:\n{historico}\n\nMENSAGEM ATUAL:\n{mensagem}";
+
+        if (transcritorAudio.Configurado)
+        {
+            var g = await transcritorAudio.EstruturarAsync<IntencaoAssistente>(Prompts.ClassificacaoIntencao, entrada, Schemas.ClassificacaoIntencao, ct);
+            if (g is not null && !string.IsNullOrWhiteSpace(g.Intencao))
+                return g;
+        }
+
+        var partes = new JsonArray { new JsonObject { ["text"] = entrada } };
+        return await GerarAsync<IntencaoAssistente>(Prompts.ClassificacaoIntencao, partes, Schemas.ClassificacaoIntencao, ct);
+    }
+
+    private sealed record RespostaConsultaDto(string Resposta);
+
+    public async Task<string> ResponderConsultaErpAsync(string pergunta, string? historico, string dadosFerramentasJson, CancellationToken ct)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("DADOS_REAIS_DO_ERP (filtrados pela oficina do usuário autenticado):");
+        sb.AppendLine(dadosFerramentasJson);
+        if (!string.IsNullOrWhiteSpace(historico))
+        {
+            sb.AppendLine("\nHISTÓRICO RECENTE DA CONVERSA:");
+            sb.AppendLine(historico);
+        }
+        sb.AppendLine("\nPERGUNTA DO USUÁRIO:");
+        sb.AppendLine(pergunta);
+
+        var entrada = sb.ToString();
+        if (transcritorAudio.Configurado)
+        {
+            var g = await transcritorAudio.EstruturarAsync<RespostaConsultaDto>(Prompts.ConsultaErp, entrada, Schemas.RespostaConsultaErp, ct);
+            if (!string.IsNullOrWhiteSpace(g?.Resposta))
+                return g.Resposta.Trim();
+        }
+
+        var partes = new JsonArray { new JsonObject { ["text"] = entrada } };
+        var r = await GerarAsync<RespostaConsultaDto>(Prompts.ConsultaErp, partes, Schemas.RespostaConsultaErp, ct);
+        return r.Resposta.Trim();
+    }
+
+    public async Task<MovimentacaoEstoqueExtraida> InterpretarMovimentacaoEstoqueAsync(
+        string texto, IReadOnlyList<Insumo> catalogo, CancellationToken ct)
+    {
+        var sb = new StringBuilder("CATÁLOGO ATUAL DE INSUMOS DA OFICINA (id | categoria | nome | unidade | preco_custo | saldo_atual):\n");
+        foreach (var i in catalogo)
+        {
+            sb.Append(i.Id).Append(" | ")
+              .Append(i.Categoria).Append(" | ")
+              .Append(i.Nome).Append(" | ")
+              .Append(i.Unidade).Append(" | ")
+              .Append(i.PrecoCusto.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(" | ")
+              .Append(i.QuantidadeEstoque.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+        }
+        if (catalogo.Count == 0) sb.Append("(catálogo vazio)\n");
+        sb.Append("\nCOMANDO DO USUÁRIO:\n\"\"\"\n").Append(texto).Append("\n\"\"\"");
+
+        var entrada = sb.ToString();
+        if (transcritorAudio.Configurado)
+        {
+            var g = await transcritorAudio.EstruturarAsync<MovimentacaoEstoqueExtraida>(Prompts.MovimentacaoEstoque, entrada, Schemas.MovimentacaoEstoque, ct);
+            if (g is not null)
+                return g;
+        }
+
+        var partes = new JsonArray { new JsonObject { ["text"] = entrada } };
+        return await GerarAsync<MovimentacaoEstoqueExtraida>(Prompts.MovimentacaoEstoque, partes, Schemas.MovimentacaoEstoque, ct);
+    }
+
     public async Task<IaDiagnostico> DiagnosticarAsync(CancellationToken ct)
     {
         var o = opcoes.Value;
@@ -157,7 +230,15 @@ public sealed class GeminiAssistente(
 
     private static string Resumo(string corpo)
     {
-        try { var m = JsonNode.Parse(corpo)?["error"]?["message"]?.GetValue<string>(); if (!string.IsNullOrWhiteSpace(m)) return m.Length > 220 ? m[..220] : m; } catch { }
+        try
+        {
+            var m = JsonNode.Parse(corpo)?["error"]?["message"]?.GetValue<string>();
+            if (!string.IsNullOrWhiteSpace(m)) return m.Length > 220 ? m[..220] : m;
+        }
+        catch (JsonException)
+        {
+            // Corpo de erro não está em JSON; retorna trecho truncado abaixo.
+        }
         return corpo.Length > 220 ? corpo[..220] : corpo;
     }
 

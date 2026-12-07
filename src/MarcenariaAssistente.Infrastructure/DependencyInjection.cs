@@ -52,7 +52,10 @@ public static class DependencyInjection
         services.AddSingleton<IGeradorPdf, QuestPdfGerador>();
 
         services.AddScoped<OrcamentoService>();
+        services.AddScoped<AssistenteErpService>();
         services.AddScoped<ConversaService>();
+        services.AddScoped<AuthService>();
+        services.AddScoped<TenantContext>();
 
         // Logs críticos -> Supabase
         services.AddSingleton<SupabaseLogProvider>();

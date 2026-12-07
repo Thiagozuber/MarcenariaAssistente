@@ -1,36 +1,189 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using MarcenariaAssistente.Application.Abstracoes;
 using MarcenariaAssistente.Application.Modelos;
 using MarcenariaAssistente.Domain.Precificacao;
 
 namespace MarcenariaAssistente.Application;
 
-/// <summary>Casos de uso de orçamento - compartilhado entre bot, MCP e (futuramente) a página web.</summary>
+/// <summary>Casos de uso de orçamento - compartilhado entre bot, MCP e página web.</summary>
 public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGeradorPdf pdf, IBaixadorLogo logo)
 {
-    public async Task<(PedidoInterpretado Pedido, OrcamentoSalvo? Orcamento)> InterpretarECalcularAsync(
+    public async Task<(PedidoInterpretado Pedido, PreviaOrcamentoCalculado? Previa)> SimularOrcamentoAsync(
+        Guid oficinaId, string? texto, byte[]? audio, string? audioMime, CancellationToken ct)
+    {
+        var oficina = await repo.ObterOficinaAsync(oficinaId, ct);
+        var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
+        var padroes = await repo.ListarPadroesAsync(oficinaId, ct);
+
+        var sbDiretrizes = MontarDiretrizesTexto(oficina, padroes);
+        var pedido = await ia.InterpretarPedidoAsync(texto, audio, audioMime, catalogo, sbDiretrizes, ct);
+        if (!pedido.EhPedidoDeOrcamento || pedido.Modulos.Count == 0)
+            return (pedido, null);
+
+        var avisos = new List<string>();
+        var pedidoAjustado = GarantirDiasTrabalhoCoerentes(pedido, oficina, avisos);
+        var projeto = MontarProjeto(pedidoAjustado, catalogo, avisos);
+        var calculo = MotorOrcamento.Calcular(projeto, oficina.Parametros());
+        VerificarDisponibilidadeEstoque(calculo, catalogo, avisos);
+
+        var cliente = string.IsNullOrWhiteSpace(pedidoAjustado.Cliente) ? "Cliente" : pedidoAjustado.Cliente.Trim();
+        var ambiente = string.IsNullOrWhiteSpace(pedidoAjustado.Ambiente) ? "Móveis sob medida" : pedidoAjustado.Ambiente.Trim();
+        var resumo = Formatacao.ResumoPreviaTexto(pedidoAjustado, calculo, oficina, avisos);
+
+        return (pedidoAjustado, new PreviaOrcamentoCalculado
+        {
+            Pedido = pedidoAjustado,
+            Calculo = calculo,
+            Cliente = cliente,
+            Ambiente = ambiente,
+            DiasTrabalho = pedidoAjustado.DiasTrabalho,
+            PrecoFinal = calculo.PrecoFinal,
+            ResumoTexto = resumo,
+            Avisos = avisos
+        });
+    }
+
+    public async Task<(OrcamentoSalvo Orcamento, List<string> Avisos)> ConfirmarOrcamentoPreviaAsync(
+        Guid oficinaId, Guid? operadorId, string? clienteOverride, decimal? diasOverride,
+        PedidoInterpretado pedido, string pedidoOriginal, CancellationToken ct)
+    {
+        var oficina = await repo.ObterOficinaAsync(oficinaId, ct);
+        var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
+
+        var clienteFinal = !string.IsNullOrWhiteSpace(clienteOverride)
+            ? clienteOverride.Trim()
+            : (string.IsNullOrWhiteSpace(pedido.Cliente) ? "Cliente" : pedido.Cliente.Trim());
+        var diasFinais = diasOverride is > 0 ? diasOverride.Value : pedido.DiasTrabalho;
+
+        var avisos = new List<string>();
+        var pedidoFinal = GarantirDiasTrabalhoCoerentes(pedido with { Cliente = clienteFinal, DiasTrabalho = diasFinais }, oficina, avisos);
+        var projeto = MontarProjeto(pedidoFinal, catalogo, avisos);
+        var calculo = MotorOrcamento.Calcular(projeto, oficina.Parametros());
+        VerificarDisponibilidadeEstoque(calculo, catalogo, avisos);
+
+        var textoOrigem = string.IsNullOrWhiteSpace(pedidoOriginal) ? $"Orçamento {clienteFinal} - {pedidoFinal.Ambiente}" : pedidoOriginal;
+        var salvo = await repo.SalvarOrcamentoAsync(oficinaId, operadorId, textoOrigem, pedidoFinal, calculo, ct);
+        return (salvo, avisos);
+    }
+
+    public async Task<(PedidoInterpretado Pedido, OrcamentoSalvo? Orcamento, List<string> Avisos)> InterpretarECalcularAsync(
         Guid oficinaId, Guid? operadorId, string? texto, byte[]? audio, string? audioMime, CancellationToken ct)
     {
         var oficina = await repo.ObterOficinaAsync(oficinaId, ct);
         var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
         var padroes = await repo.ListarPadroesAsync(oficinaId, ct);
 
-        var sbDiretrizes = new StringBuilder();
+        var sbDiretrizes = MontarDiretrizesTexto(oficina, padroes);
+        var pedido = await ia.InterpretarPedidoAsync(texto, audio, audioMime, catalogo, sbDiretrizes, ct);
+        if (!pedido.EhPedidoDeOrcamento || pedido.Modulos.Count == 0) return (pedido, null, []);
+
+        var avisos = new List<string>();
+        var pedidoAjustado = GarantirDiasTrabalhoCoerentes(pedido, oficina, avisos);
+        var projeto = MontarProjeto(pedidoAjustado, catalogo, avisos);
+        var calculo = MotorOrcamento.Calcular(projeto, oficina.Parametros());
+        VerificarDisponibilidadeEstoque(calculo, catalogo, avisos);
+        var original = texto ?? pedidoAjustado.Transcricao ?? "(áudio)";
+        var salvo = await repo.SalvarOrcamentoAsync(oficinaId, operadorId, original, pedidoAjustado, calculo, ct);
+        return (pedidoAjustado, salvo, avisos);
+    }
+
+    private static string MontarDiretrizesTexto(Oficina oficina, IReadOnlyList<PadraoOficina> padroes)
+    {
+        var sb = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(oficina.DiretrizesIa))
-            sbDiretrizes.AppendLine(oficina.DiretrizesIa);
+            sb.AppendLine(oficina.DiretrizesIa);
 
         foreach (var p in padroes.Where(p => p.Ativo))
-            sbDiretrizes.AppendLine($"\n[PADRÃO ATIVO: {p.Titulo.ToUpperInvariant()}]\n{p.Conteudo}");
+            sb.AppendLine($"\n[PADRÃO ATIVO: {p.Titulo.ToUpperInvariant()}]\n{p.Conteudo}");
 
-        var pedido = await ia.InterpretarPedidoAsync(texto, audio, audioMime, catalogo, sbDiretrizes.ToString(), ct);
-        if (!pedido.EhPedidoDeOrcamento || pedido.Modulos.Count == 0) return (pedido, null);
+        return sb.ToString();
+    }
 
-        var projeto = MontarProjeto(pedido, catalogo);
-        var calculo = MotorOrcamento.Calcular(projeto, oficina.Parametros());
-        var original = texto ?? pedido.Transcricao ?? "(áudio)";
-        var salvo = await repo.SalvarOrcamentoAsync(oficinaId, operadorId, original, pedido, calculo, ct);
-        return (pedido, salvo);
+    private static PedidoInterpretado GarantirDiasTrabalhoCoerentes(PedidoInterpretado pedido, Oficina oficina, List<string> avisos)
+    {
+        var diaria = oficina.ValorDiariaOficina > 0 ? oficina.ValorDiariaOficina : 400m;
+        if (oficina.ValorDiariaOficina <= 0)
+            avisos.Add($"Diária da oficina não configurada: aplicada diária padrão de {Formatacao.Moeda(diaria)}.");
+
+        if (pedido.DiasTrabalho > 0)
+            return pedido;
+
+        var estimados = EstimarDiasModulos(pedido.Modulos);
+        avisos.Add($"Dias de mão de obra não informados: estimado em {Formatacao.Num(estimados)} dia(s) (diária {Formatacao.Moeda(diaria)}). Ajuste se desejar.");
+        return pedido with { DiasTrabalho = estimados };
+    }
+
+    public static decimal EstimarDiasModulos(IReadOnlyList<ModuloInterpretado>? modulos)
+    {
+        if (modulos is null || modulos.Count == 0) return 1.0m;
+        var totalModulos = modulos.Sum(m => Math.Max(1, m.Quantidade));
+        var complexidade = modulos.Sum(m => (m.Gavetas * 0.2m + m.Portas * 0.1m) * Math.Max(1, m.Quantidade));
+        return Math.Max(1.0m, Math.Round(totalModulos * 1.0m + complexidade, 1, MidpointRounding.AwayFromZero));
+    }
+
+    public sealed record FechamentoFinanceiroOrcamento(
+        decimal DiasTrabalho,
+        decimal DiariaAplicada,
+        decimal CustoMateriais,
+        decimal CustoMaoDeObra,
+        decimal CustoTotal,
+        decimal TaxasPercentual,
+        decimal ValorTaxas,
+        decimal LucroLiquido);
+
+    /// <summary>
+    /// Garante que diaria_mao_obra * dias_estimados nunca fique zerado por falha de parâmetro
+    /// e que Material + Mão de Obra + Lucro Líquido + Taxas feche exatamente com o Preço Final.
+    /// </summary>
+    public static FechamentoFinanceiroOrcamento CalcularFechamentoFinanceiro(OrcamentoSalvo o, Oficina? of)
+    {
+        var diaria = of is { ValorDiariaOficina: > 0 } ? of.ValorDiariaOficina : 400m;
+        var taxasPct = of is { TaxasPercentual: >= 0 } ? of.TaxasPercentual : 5m;
+
+        var dias = o.Projeto?.DiasTrabalho > 0
+            ? o.Projeto.DiasTrabalho
+            : EstimarDiasModulos(o.Projeto?.Modulos);
+
+        var custoMateriais = Math.Round(o.Calculo?.CustoMateriais ?? 0m, 2, MidpointRounding.AwayFromZero);
+        var custoMaoDeObraSalvo = o.Calculo?.CustoMaoDeObra ?? 0m;
+        var custoMaoDeObra = custoMaoDeObraSalvo > 0
+            ? Math.Round(custoMaoDeObraSalvo, 2, MidpointRounding.AwayFromZero)
+            : Math.Round(dias * diaria, 2, MidpointRounding.AwayFromZero);
+
+        var custoTotal = custoMateriais + custoMaoDeObra;
+        var valorTaxas = o.Calculo is { ValorTaxas: > 0 }
+            ? Math.Round(o.Calculo.ValorTaxas, 2, MidpointRounding.AwayFromZero)
+            : Math.Round(o.PrecoFinal * (taxasPct / 100m), 2, MidpointRounding.AwayFromZero);
+
+        // Fechamento contábil exato: Material + Mão de Obra + Lucro Líquido + Taxas == PrecoFinal
+        var lucroLiquido = Math.Round(o.PrecoFinal - custoTotal - valorTaxas, 2, MidpointRounding.AwayFromZero);
+
+        return new FechamentoFinanceiroOrcamento(
+            DiasTrabalho: dias,
+            DiariaAplicada: diaria,
+            CustoMateriais: custoMateriais,
+            CustoMaoDeObra: custoMaoDeObra,
+            CustoTotal: custoTotal,
+            TaxasPercentual: taxasPct,
+            ValorTaxas: valorTaxas,
+            LucroLiquido: lucroLiquido);
+    }
+
+    private static void VerificarDisponibilidadeEstoque(ResultadoOrcamento calculo, IReadOnlyList<Insumo> catalogo, List<string> avisos)
+    {
+        foreach (var mat in calculo.Materiais)
+        {
+            var insumo = catalogo.FirstOrDefault(i => i.Nome.Equals(mat.Item, StringComparison.OrdinalIgnoreCase));
+            if (insumo is null) continue;
+
+            if (insumo.QuantidadeEstoque <= 0)
+                avisos.Add($"Estoque ZERADO para '{insumo.Nome}' (necessário: {Formatacao.Num(mat.Quantidade)} {mat.Unidade}).");
+            else if (insumo.QuantidadeEstoque < mat.Quantidade)
+                avisos.Add($"Saldo insuficiente de '{insumo.Nome}': em estoque {Formatacao.Num(insumo.QuantidadeEstoque)} {insumo.Unidade}, necessário {Formatacao.Num(mat.Quantidade)} {mat.Unidade}.");
+        }
     }
 
     public async Task<OrcamentoSalvo> CriarOrcamentoDeProjetoArquiteturaAsync(
@@ -77,7 +230,8 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
             Especificacoes = especificacoes
         };
 
-        var proj = MontarProjeto(pedido, catalogo);
+        var avisos = new List<string>();
+        var proj = MontarProjeto(pedido, catalogo, avisos);
         var calc = MotorOrcamento.Calcular(proj, of.Parametros());
         return await repo.SalvarOrcamentoAsync(oficinaId, operadorId, $"Projeto arquitetônico: {projetoArq.ResumoGeral}", pedido, calc, ct);
     }
@@ -97,7 +251,7 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
             {
                 var minPadrao = item.Categoria switch { "fita" => 20m, "dobradica" => 10m, "puxador" => 6m, "corredica" => 4m, _ => 2m };
                 var saldoAtual = (ex?.QuantidadeEstoque ?? 0m) + Math.Max(0m, item.Quantidade);
-                await repo.AtualizarEstoqueInsumoAsync(id, saldoAtual, minPadrao, ct);
+                await repo.AtualizarEstoqueInsumoAsync(oficinaId, id, saldoAtual, minPadrao, ct);
             }
             n++;
         }
@@ -115,7 +269,8 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
         var (delta, rotulo) = tipo == "premium" ? (10m, "Opção Premium") : (-8m, "Opção Econômica");
         var parametros = of.Parametros() with { MargemLucroPercentual = Math.Max(5m, of.MargemLucroPercentual + delta) };
         var pedido = orc.Projeto with { Cliente = $"{orc.ClienteNome} ({rotulo})" };
-        var calculo = MotorOrcamento.Calcular(MontarProjeto(pedido, catalogo), parametros);
+        var avisos = new List<string>();
+        var calculo = MotorOrcamento.Calcular(MontarProjeto(pedido, catalogo, avisos), parametros);
         return await repo.SalvarOrcamentoAsync(oficinaId, null, $"Variação {rotulo} do orçamento #{orc.Numero}", pedido, calculo, ct);
     }
 
@@ -210,15 +365,20 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
     }
 
     /// <summary>Converte a interpretação da IA em projeto calculável, validando os ids contra o catálogo real.</summary>
-    public static Projeto MontarProjeto(PedidoInterpretado pedido, IReadOnlyList<Insumo> catalogo)
+    public static Projeto MontarProjeto(PedidoInterpretado pedido, IReadOnlyList<Insumo> catalogo, List<string> avisos)
     {
         var porId = catalogo.ToDictionary(i => i.Id.ToString(), StringComparer.OrdinalIgnoreCase);
 
-        InsumoPreco? Resolver(string? id, string categoria)
+        InsumoPreco? Resolver(string? id, string categoria, string rotulo)
         {
             if (id is not null && porId.TryGetValue(id, out var i) && i.Categoria == categoria) return i.ParaPreco();
             var fallback = catalogo.Where(x => x.Categoria == categoria).OrderByDescending(x => x.Padrao).FirstOrDefault();
-            return fallback?.ParaPreco();
+            if (fallback is null)
+            {
+                avisos.Add($"⚠️ {rotulo} não encontrado no catálogo.");
+                return null;
+            }
+            return fallback.ParaPreco();
         }
 
         var modulos = pedido.Modulos.Select(m => new Modulo
@@ -233,9 +393,9 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
             Prateleiras = m.Prateleiras,
             TemFundo = m.TemFundo,
             AreaExtraM2 = m.AreaExtraM2,
-            Chapa = Resolver(m.ChapaInsumoId, "chapa")
-                    ?? throw new InvalidOperationException("Nenhuma chapa cadastrada. Mande uma nota fiscal ou use /preco antes de orçar."),
-            ChapaFundo = Resolver(m.FundoInsumoId, "fundo"),
+            Chapa = Resolver(m.ChapaInsumoId, "chapa", "Chapa do módulo " + m.Descricao)
+                    ?? new InsumoPreco("0", "Chapa MDF (Padrão sugerido)", "chapa", 250.00m), // Sugestão para não travar
+            ChapaFundo = Resolver(m.FundoInsumoId, "fundo", "Fundo do módulo " + m.Descricao),
         }).ToList();
 
         var avulsos = pedido.ItensAvulsos
@@ -249,17 +409,17 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
             Ambiente = pedido.Ambiente ?? "",
             Modulos = modulos,
             DiasTrabalho = pedido.DiasTrabalho,
-            FitaBorda = Resolver(pedido.FitaInsumoId, "fita"),
-            Dobradica = Resolver(pedido.DobradicaInsumoId, "dobradica"),
-            Corredica = Resolver(pedido.CorredicaInsumoId, "corredica"),
-            Puxador = Resolver(pedido.PuxadorInsumoId, "puxador"),
+            FitaBorda = Resolver(pedido.FitaInsumoId, "fita", "Fita de borda"),
+            Dobradica = Resolver(pedido.DobradicaInsumoId, "dobradica", "Dobradiça"),
+            Corredica = Resolver(pedido.CorredicaInsumoId, "corredica", "Corrediça"),
+            Puxador = Resolver(pedido.PuxadorInsumoId, "puxador", "Puxador"),
             ItensAvulsos = avulsos,
         };
     }
 }
 
 /// <summary>Orquestra a conversa do marceneiro, independente do canal (Telegram, WhatsApp, web).</summary>
-public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, OrcamentoService orcamentos)
+public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, OrcamentoService orcamentos, AssistenteErpService erp)
 {
     private const string Ajuda =
         "🪚 <b>MarcenariaAssistente</b>\n\n" +
@@ -358,15 +518,33 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
         byte[]? audio = null; string? mime = null;
         if (audioMsg?.BaixarAnexo is not null) (audio, mime) = await audioMsg.BaixarAnexo(ct);
 
-        var (pedido, orc) = await orcamentos.InterpretarECalcularAsync(op.OficinaId, op.Id, texto, audio, mime, ct);
+        if (!string.IsNullOrWhiteSpace(texto) && audio is null)
+        {
+            var intencao = await erp.ClassificarIntencaoAsync(texto, null, ct);
+            if (intencao.Intencao == "consulta_erp")
+            {
+                var (respostaConsulta, _, _) = await erp.ResponderConsultaAsync(op.OficinaId, texto, null, intencao, ct);
+                return [RespostaSaida.Texto(Formatacao.H(respostaConsulta))];
+            }
+        }
+
+        var (pedido, orc, avisos) = await orcamentos.InterpretarECalcularAsync(op.OficinaId, op.Id, texto, audio, mime, ct);
         if (orc is null)
-            return [RespostaSaida.Texto(Formatacao.H(pedido.MensagemAoUsuario ?? "Me conte o que vai fabricar (móvel, medidas, material, dias de trabalho) que eu monto o orçamento. /ajuda"))];
+        {
+            var msg = pedido.MensagemAoUsuario ?? "Me conte o que vai fabricar (móvel, medidas, material, dias de trabalho) que eu monto o orçamento. /ajuda";
+            if (avisos.Count > 0) msg += "\n\n⚠️ Avisos:\n" + string.Join("\n", avisos.Select(a => "• " + a));
+            return [RespostaSaida.Texto(Formatacao.H(msg))];
+        }
 
         var oficina = await repo.ObterOficinaAsync(op.OficinaId, ct);
         var respostas = new List<RespostaSaida>();
         if (pedido.Transcricao is not null && audio is not null)
             respostas.Add(RespostaSaida.Texto($"🎙️ <i>{Formatacao.H(pedido.Transcricao)}</i>"));
-        respostas.Add(RespostaSaida.Texto(Formatacao.ResumoInterno(orc, oficina),
+
+        var resumo = Formatacao.ResumoInterno(orc, oficina);
+        if (avisos.Count > 0) resumo += "\n\n⚠️ <b>Avisos:</b>\n" + string.Join("\n", avisos.Select(a => "• " + Formatacao.H(a)));
+
+        respostas.Add(RespostaSaida.Texto(resumo,
             new Botao("📄 PDF do cliente", $"orc:g:{orc.Id}"),
             new Botao("🔨 Ficha de Corte / OS", $"orc:os:{orc.Id}"),
             new Botao("📋 Pedido Madeireira", $"orc:m:{orc.Id}"),
@@ -561,4 +739,822 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
 
     private static string Arquivo(string s) =>
         new string(Normalizador.Normalizar(s).Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
+}
+
+/// <summary>
+/// Fase 1: Assistente conectado aos dados reais do ERP (multi-tenant por oficinaId).
+/// Executa classificação de intenção, ferramentas de leitura (consultar_estoque, listar_orcamentos, consultar_padroes)
+/// e montagem/confirmação de prévias de movimentação de estoque sem alterar o banco antes da confirmação explícita.
+/// </summary>
+public sealed class AssistenteErpService(IRepositorio repo, IAssistenteIa ia, OrcamentoService orcService)
+{
+    private static readonly JsonSerializerOptions JsonErp = new(JsonSerializerDefaults.Web) { WriteIndented = false };
+
+    public const string FerramentaEstoque = "consultar_estoque";
+    public const string FerramentaOrcamentos = "listar_orcamentos";
+    public const string FerramentaPadroes = "consultar_padroes";
+
+    /// <summary>
+    /// Ferramenta de leitura real: consultar_estoque (filtrada por oficinaId).
+    /// Consolida também todos os materiais, ferragens e itens não cadastrados/pendentes dos orçamentos ativos/aprovados,
+    /// descontando o saldo atual do estoque e gerando a lista pronta para WhatsApp agrupada por categoria.
+    /// </summary>
+    public async Task<ResultadoConsultaEstoque> ConsultarEstoqueAsync(Guid oficinaId, string? filtroBusca, CancellationToken ct)
+    {
+        var insumos = await repo.ListarInsumosAsync(oficinaId, ct);
+        var orcs = await repo.ListarOrcamentosAsync(oficinaId, 100, ct);
+        Oficina? oficina = null;
+        try { oficina = await repo.ObterOficinaAsync(oficinaId, ct); }
+        catch (InvalidOperationException) { }
+
+        var mapeados = insumos.Select(i =>
+        {
+            var situacao = i.QuantidadeEstoque <= 0
+                ? "ZERADO"
+                : (i.QuantidadeEstoque <= i.EstoqueMinimo ? "ABAIXO_DO_MINIMO" : "OK");
+            var falta = Math.Max(0m, i.EstoqueMinimo - i.QuantidadeEstoque);
+            return new ItemEstoqueConsulta
+            {
+                Id = i.Id,
+                Nome = i.Nome,
+                Categoria = i.Categoria,
+                Unidade = i.Unidade,
+                EspessuraMm = i.EspessuraMm,
+                PrecoCusto = i.PrecoCusto,
+                QuantidadeEstoque = i.QuantidadeEstoque,
+                EstoqueMinimo = i.EstoqueMinimo,
+                Padrao = i.Padrao,
+                Situacao = situacao,
+                FaltaParaMinimo = falta
+            };
+        }).ToList();
+
+        var zerados = mapeados.Where(x => x.Situacao == "ZERADO").ToList();
+        var abaixo = mapeados.Where(x => x.Situacao == "ABAIXO_DO_MINIMO").ToList();
+        var valorTotal = insumos.Sum(i => Math.Max(0m, i.QuantidadeEstoque) * i.PrecoCusto);
+
+        var listaCompras = CalcularListaComprasConsolidada(oficina, insumos, mapeados, orcs);
+
+        var listaRetorno = mapeados;
+        if (!string.IsNullOrWhiteSpace(filtroBusca))
+        {
+            var termo = Normalizador.Normalizar(filtroBusca);
+            var filtrados = mapeados.Where(x =>
+                Normalizador.Normalizar(x.Nome).Contains(termo) ||
+                Normalizador.Normalizar(x.Categoria).Contains(termo)).ToList();
+            if (filtrados.Count > 0)
+                listaRetorno = filtrados;
+        }
+
+        return new ResultadoConsultaEstoque
+        {
+            TotalItensCadastrados = mapeados.Count,
+            TotalZerados = zerados.Count,
+            TotalAbaixoDoMinimo = abaixo.Count,
+            TotalEmAlerta = zerados.Count + abaixo.Count,
+            TotalOk = mapeados.Count - zerados.Count - abaixo.Count,
+            ValorTotalEmEstoque = Math.Round(valorTotal, 2),
+            ItensZerados = zerados,
+            ItensAbaixoDoMinimo = abaixo,
+            Itens = listaRetorno,
+            ListaComprasMadeireira = listaCompras
+        };
+    }
+
+    private sealed class AcumuladorDemanda
+    {
+        public required string Nome { get; set; }
+        public required string Categoria { get; set; }
+        public required string Unidade { get; set; }
+        public decimal Demanda { get; set; }
+        public decimal SaldoAtual { get; set; }
+        public decimal PrecoUnitario { get; set; }
+        public bool NaoCadastrado { get; set; }
+        public HashSet<string> Orcamentos { get; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static ListaComprasConsolidada CalcularListaComprasConsolidada(
+        Oficina? oficina,
+        IReadOnlyList<Insumo> catalogo,
+        IReadOnlyList<ItemEstoqueConsulta> estoqueMapeado,
+        IReadOnlyList<OrcamentoSalvo> orcamentos)
+    {
+        // Considera todos os orçamentos ativos/aprovados da oficina que demandam materiais (exclui cancelados e já entregues)
+        var ativos = orcamentos
+            .Where(o => o.Status is not ("cancelado" or "entregue" or "pronto"))
+            .OrderByDescending(o => o.Numero)
+            .ToList();
+
+        var catalogoPorNorm = catalogo
+            .GroupBy(i => Normalizador.Normalizar(i.Nome))
+            .ToDictionary(g => g.Key, g => g.First());
+        var catalogoPorId = catalogo.ToDictionary(i => i.Id.ToString(), StringComparer.OrdinalIgnoreCase);
+
+        var demandas = new Dictionary<string, AcumuladorDemanda>(StringComparer.OrdinalIgnoreCase);
+        var parametros = (oficina ?? new Oficina()).Parametros();
+
+        void SomarDemanda(string chave, string nome, string categoria, string unidade, decimal qtd, decimal saldo, decimal preco, bool naoCadastrado, string refOrc)
+        {
+            if (qtd <= 0) return;
+            if (!demandas.TryGetValue(chave, out var acc))
+            {
+                acc = new AcumuladorDemanda
+                {
+                    Nome = nome,
+                    Categoria = categoria,
+                    Unidade = unidade,
+                    SaldoAtual = Math.Max(0m, saldo),
+                    PrecoUnitario = Math.Max(0m, preco),
+                    NaoCadastrado = naoCadastrado
+                };
+                demandas[chave] = acc;
+            }
+            acc.Demanda += qtd;
+            acc.Orcamentos.Add(refOrc);
+        }
+
+        var refsOrcamentos = new List<string>();
+
+        foreach (var o in ativos)
+        {
+            var refOrc = $"#{o.Numero} ({o.ClienteNome})";
+            refsOrcamentos.Add(refOrc);
+
+            var materiais = o.Calculo?.Materiais ?? [];
+            var categoriasPresentes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var mat in materiais)
+            {
+                if (mat.Quantidade <= 0 || string.Equals(mat.Unidade, "vb", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var chaveNorm = Normalizador.Normalizar(mat.Item);
+                var ehPadraoSugerido = mat.Item.Contains("Padrão sugerido", StringComparison.OrdinalIgnoreCase);
+
+                if (!ehPadraoSugerido && catalogoPorNorm.TryGetValue(chaveNorm, out var ins))
+                {
+                    categoriasPresentes.Add(ins.Categoria);
+                    SomarDemanda(
+                        chave: $"ins:{ins.Id}",
+                        nome: ins.Nome,
+                        categoria: ins.Categoria,
+                        unidade: ins.Unidade,
+                        qtd: mat.Quantidade,
+                        saldo: ins.QuantidadeEstoque,
+                        preco: ins.PrecoCusto,
+                        naoCadastrado: false,
+                        refOrc: refOrc);
+                }
+                else
+                {
+                    var catInferida = InferirCategoriaMaterial(mat.Item, mat.Unidade);
+                    categoriasPresentes.Add(catInferida);
+                    SomarDemanda(
+                        chave: $"pend:{chaveNorm}:{mat.Unidade}",
+                        nome: mat.Item,
+                        categoria: catInferida,
+                        unidade: mat.Unidade,
+                        qtd: mat.Quantidade,
+                        saldo: 0m,
+                        preco: mat.PrecoUnitario,
+                        naoCadastrado: true,
+                        refOrc: refOrc);
+                }
+            }
+
+            // Reconstrução determinística de materiais/ferragens pendentes ou não cadastrados no momento do orçamento!
+            var modulos = o.Projeto?.Modulos ?? [];
+            if (modulos.Count > 0)
+            {
+                // 1. Chapa de fundo pendente
+                if (!categoriasPresentes.Contains("fundo"))
+                {
+                    decimal areaFundoTotal = 0m;
+                    foreach (var m in modulos)
+                    {
+                        var q = Math.Max(1, m.Quantidade);
+                        var largGav = m.Gavetas == 0 ? 0m : (m.Portas == 0 ? m.LarguraM : m.LarguraM / (m.Portas + 1));
+                        areaFundoTotal += ((m.TemFundo ? m.LarguraM * m.AlturaM : 0m) + m.Gavetas * largGav * m.ProfundidadeM) * q;
+                    }
+                    var chapasFundo = MotorOrcamento.ChapasNecessarias(areaFundoTotal, parametros);
+                    if (chapasFundo > 0)
+                    {
+                        var insFundo = ResolverInsumoPadraoCatalogo(catalogo, o.Projeto?.Modulos.FirstOrDefault()?.FundoInsumoId, "fundo");
+                        SomarDemanda(
+                            chave: insFundo is not null ? $"ins:{insFundo.Id}" : "pend:fundo_mdf_6mm",
+                            nome: insFundo?.Nome ?? "Chapa de Fundo MDF 6mm (pendente de cadastro)",
+                            categoria: "fundo",
+                            unidade: insFundo?.Unidade ?? "chapa",
+                            qtd: chapasFundo,
+                            saldo: insFundo?.QuantidadeEstoque ?? 0m,
+                            preco: insFundo?.PrecoCusto ?? 0m,
+                            naoCadastrado: insFundo is null,
+                            refOrc: refOrc);
+                    }
+                }
+
+                // 2. Fita de borda pendente
+                if (!categoriasPresentes.Contains("fita"))
+                {
+                    var metrosFita = o.Calculo?.MetrosFita ?? 0m;
+                    if (metrosFita > 0)
+                    {
+                        var insFita = ResolverInsumoPadraoCatalogo(catalogo, o.Projeto?.FitaInsumoId, "fita");
+                        SomarDemanda(
+                            chave: insFita is not null ? $"ins:{insFita.Id}" : "pend:fita_borda_pvc",
+                            nome: insFita?.Nome ?? "Fita de Borda PVC 22mm (pendente de cadastro)",
+                            categoria: "fita",
+                            unidade: insFita?.Unidade ?? "metro",
+                            qtd: metrosFita,
+                            saldo: insFita?.QuantidadeEstoque ?? 0m,
+                            preco: insFita?.PrecoCusto ?? 0m,
+                            naoCadastrado: insFita is null,
+                            refOrc: refOrc);
+                    }
+                }
+
+                // 3. Dobradiças pendentes
+                if (!categoriasPresentes.Contains("dobradica"))
+                {
+                    var totalDob = modulos.Sum(m => m.Portas * MotorOrcamento.DobradicasPorPorta(m.AlturaM) * Math.Max(1, m.Quantidade));
+                    if (totalDob > 0)
+                    {
+                        var insDob = ResolverInsumoPadraoCatalogo(catalogo, o.Projeto?.DobradicaInsumoId, "dobradica");
+                        SomarDemanda(
+                            chave: insDob is not null ? $"ins:{insDob.Id}" : "pend:dobradica_35mm",
+                            nome: insDob?.Nome ?? "Dobradiça 35mm c/ Amortecedor (pendente de cadastro)",
+                            categoria: "dobradica",
+                            unidade: insDob?.Unidade ?? "un",
+                            qtd: totalDob,
+                            saldo: insDob?.QuantidadeEstoque ?? 0m,
+                            preco: insDob?.PrecoCusto ?? 0m,
+                            naoCadastrado: insDob is null,
+                            refOrc: refOrc);
+                    }
+                }
+
+                // 4. Corrediças pendentes
+                if (!categoriasPresentes.Contains("corredica"))
+                {
+                    var totalCor = modulos.Sum(m => m.Gavetas * Math.Max(1, m.Quantidade));
+                    if (totalCor > 0)
+                    {
+                        var insCor = ResolverInsumoPadraoCatalogo(catalogo, o.Projeto?.CorredicaInsumoId, "corredica");
+                        SomarDemanda(
+                            chave: insCor is not null ? $"ins:{insCor.Id}" : "pend:corredica_telescopica",
+                            nome: insCor?.Nome ?? "Corrediça Telescópica (pendente de cadastro)",
+                            categoria: "corredica",
+                            unidade: insCor?.Unidade ?? "par",
+                            qtd: totalCor,
+                            saldo: insCor?.QuantidadeEstoque ?? 0m,
+                            preco: insCor?.PrecoCusto ?? 0m,
+                            naoCadastrado: insCor is null,
+                            refOrc: refOrc);
+                    }
+                }
+
+                // 5. Puxadores pendentes
+                if (!categoriasPresentes.Contains("puxador"))
+                {
+                    var totalPux = modulos.Sum(m => (m.Portas + m.Gavetas) * Math.Max(1, m.Quantidade));
+                    if (totalPux > 0)
+                    {
+                        var insPux = ResolverInsumoPadraoCatalogo(catalogo, o.Projeto?.PuxadorInsumoId, "puxador");
+                        SomarDemanda(
+                            chave: insPux is not null ? $"ins:{insPux.Id}" : "pend:puxador_padrao",
+                            nome: insPux?.Nome ?? "Puxador (pendente de cadastro)",
+                            categoria: "puxador",
+                            unidade: insPux?.Unidade ?? "un",
+                            qtd: totalPux,
+                            saldo: insPux?.QuantidadeEstoque ?? 0m,
+                            preco: insPux?.PrecoCusto ?? 0m,
+                            naoCadastrado: insPux is null,
+                            refOrc: refOrc);
+                    }
+                }
+            }
+
+            // 6. Itens avulsos não refletidos nos materiais
+            foreach (var av in o.Projeto?.ItensAvulsos ?? [])
+            {
+                if (av.Quantidade <= 0) continue;
+                if (catalogoPorId.TryGetValue(av.InsumoId, out var insAv))
+                {
+                    if (materiais.Any(m => Normalizador.Normalizar(m.Item) == Normalizador.Normalizar(insAv.Nome)))
+                        continue;
+                    SomarDemanda($"ins:{insAv.Id}", insAv.Nome, insAv.Categoria, insAv.Unidade, av.Quantidade, insAv.QuantidadeEstoque, insAv.PrecoCusto, false, refOrc);
+                }
+                else
+                {
+                    SomarDemanda($"pend:avulso:{av.InsumoId}", $"Item avulso ({av.InsumoId})", "outros", "un", av.Quantidade, 0m, 0m, true, refOrc);
+                }
+            }
+        }
+
+        var itensFaltantes = demandas.Values
+            .Select(acc =>
+            {
+                var faltante = Math.Max(0m, Math.Round(acc.Demanda - acc.SaldoAtual, 2, MidpointRounding.AwayFromZero));
+                var subtotal = Math.Round(faltante * acc.PrecoUnitario, 2, MidpointRounding.AwayFromZero);
+                return new ItemListaComprasConsolidada
+                {
+                    Nome = acc.Nome,
+                    Categoria = acc.Categoria,
+                    Unidade = acc.Unidade,
+                    DemandaOrcamentos = Math.Round(acc.Demanda, 2, MidpointRounding.AwayFromZero),
+                    SaldoEstoqueAtual = acc.SaldoAtual,
+                    QuantidadeFaltante = faltante,
+                    PrecoUnitarioEstimado = acc.PrecoUnitario,
+                    SubtotalEstimado = subtotal,
+                    NaoCadastradoOuPendente = acc.NaoCadastrado,
+                    OrigemOrcamentos = acc.Orcamentos.ToList()
+                };
+            })
+            .Where(x => x.QuantidadeFaltante > 0)
+            .OrderBy(x => OrdemCategoria(x.Categoria))
+            .ThenBy(x => x.Nome)
+            .ToList();
+
+        var nomesJaNaLista = new HashSet<string>(itensFaltantes.Select(i => Normalizador.Normalizar(i.Nome)));
+        var reposicaoSemOrcamento = estoqueMapeado
+            .Where(e => e.Situacao is "ZERADO" or "ABAIXO_DO_MINIMO" && !nomesJaNaLista.Contains(Normalizador.Normalizar(e.Nome)))
+            .OrderBy(e => OrdemCategoria(e.Categoria))
+            .ThenBy(e => e.Nome)
+            .ToList();
+
+        var textoWhatsApp = Formatacao.GerarListaComprasConsolidadaWhatsApp(
+            oficina?.Nome ?? "Marcenaria",
+            refsOrcamentos,
+            itensFaltantes,
+            reposicaoSemOrcamento);
+
+        return new ListaComprasConsolidada
+        {
+            TotalOrcamentosConsiderados = ativos.Count,
+            OrcamentosReferencia = refsOrcamentos,
+            TotalItensParaComprar = itensFaltantes.Count,
+            TotalItensNaoCadastradosPendentes = itensFaltantes.Count(i => i.NaoCadastradoOuPendente),
+            CustoEstimadoReposicao = Math.Round(itensFaltantes.Sum(i => i.SubtotalEstimado), 2, MidpointRounding.AwayFromZero),
+            ItensParaComprar = itensFaltantes,
+            ReposicaoEstoqueMinimoSemOrcamento = reposicaoSemOrcamento,
+            TextoProntoWhatsApp = textoWhatsApp
+        };
+    }
+
+    private static Insumo? ResolverInsumoPadraoCatalogo(IReadOnlyList<Insumo> catalogo, string? idPreferido, string categoria)
+    {
+        if (!string.IsNullOrWhiteSpace(idPreferido) && Guid.TryParse(idPreferido, out var gid))
+        {
+            var exato = catalogo.FirstOrDefault(c => c.Id == gid && c.Categoria == categoria);
+            if (exato is not null) return exato;
+        }
+        return catalogo.Where(c => c.Categoria == categoria).OrderByDescending(c => c.Padrao).FirstOrDefault();
+    }
+
+    private static string InferirCategoriaMaterial(string nome, string unidade)
+    {
+        var n = Normalizador.Normalizar(nome);
+        if (n.Contains("fundo") || n.Contains("6mm") || n.Contains("3mm")) return "fundo";
+        if (unidade == "chapa" || n.Contains("mdf") || n.Contains("mdp") || n.Contains("compensado") || n.Contains("chapa")) return "chapa";
+        if (unidade == "metro" || n.Contains("fita")) return "fita";
+        if (n.Contains("dobradic")) return "dobradica";
+        if (unidade == "par" || n.Contains("corredic")) return "corredica";
+        if (n.Contains("puxador") || n.Contains("perfil")) return "puxador";
+        return "outros";
+    }
+
+    private static int OrdemCategoria(string cat) => cat switch
+    {
+        "chapa" => 1,
+        "fundo" => 2,
+        "fita" => 3,
+        "dobradica" => 4,
+        "corredica" => 5,
+        "puxador" => 6,
+        _ => 7
+    };
+
+    /// <summary>Ferramenta de leitura real: listar_orcamentos (filtrada por oficinaId, com lucro líquido reconciliado).</summary>
+    public async Task<ResultadoListarOrcamentos> ListarOrcamentosAsync(Guid oficinaId, string? filtroBusca, CancellationToken ct)
+    {
+        var orcs = await repo.ListarOrcamentosAsync(oficinaId, 100, ct);
+        Oficina? oficina = null;
+        try { oficina = await repo.ObterOficinaAsync(oficinaId, ct); }
+        catch (InvalidOperationException) { }
+
+        var agora = DateTimeOffset.UtcNow;
+
+        var ativos = orcs.Where(o => o.Status != "cancelado").ToList();
+        var cancelados = orcs.Count - ativos.Count;
+        var fechamentosAtivos = ativos.Select(o => OrcamentoService.CalcularFechamentoFinanceiro(o, oficina)).ToList();
+
+        var valorEsteira = ativos.Sum(o => o.PrecoFinal);
+        var custoEsteira = fechamentosAtivos.Sum(f => f.CustoTotal);
+        var lucroEsteira = fechamentosAtivos.Sum(f => f.LucroLiquido);
+
+        var parados = ativos.Count(o =>
+            (o.Status is "rascunho" or "enviado") &&
+            (agora - o.CriadoEm).TotalDays > 5);
+
+        var porStatus = orcs
+            .GroupBy(o => o.Status)
+            .Select(g => new ResumoStatusEsteira(g.Key, g.Count(), g.Sum(x => x.PrecoFinal)))
+            .OrderByDescending(x => x.Quantidade)
+            .ToList();
+
+        var itens = orcs.Select(o =>
+        {
+            var fin = OrcamentoService.CalcularFechamentoFinanceiro(o, oficina);
+            var dias = Math.Max(0, (int)Math.Floor((agora - o.CriadoEm).TotalDays));
+            return new OrcamentoConsultaItem
+            {
+                Id = o.Id,
+                Numero = o.Numero,
+                ClienteNome = o.ClienteNome,
+                Ambiente = o.Projeto?.Ambiente ?? "Móveis sob medida",
+                PrecoFinal = o.PrecoFinal,
+                CustoTotal = fin.CustoTotal,
+                LucroEstimado = fin.LucroLiquido,
+                Status = o.Status,
+                CriadoEmData = o.CriadoEm.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy", Formatacao.PtBr),
+                DiasDesdeCriacao = dias
+            };
+        }).ToList();
+
+        if (!string.IsNullOrWhiteSpace(filtroBusca))
+        {
+            var termo = Normalizador.Normalizar(filtroBusca).TrimStart('#');
+            var filtrados = itens.Where(o =>
+                o.Numero.ToString(CultureInfo.InvariantCulture) == termo ||
+                Normalizador.Normalizar(o.ClienteNome).Contains(termo) ||
+                Normalizador.Normalizar(o.Ambiente).Contains(termo) ||
+                Normalizador.Normalizar(o.Status).Contains(termo)).ToList();
+            if (filtrados.Count > 0)
+                itens = filtrados;
+        }
+
+        return new ResultadoListarOrcamentos
+        {
+            TotalOrcamentos = orcs.Count,
+            TotalAtivosNaEsteira = ativos.Count,
+            TotalCancelados = cancelados,
+            ValorTotalEsteira = Math.Round(valorEsteira, 2),
+            CustoTotalEsteira = Math.Round(custoEsteira, 2),
+            LucroEstimadoEsteira = Math.Round(lucroEsteira, 2),
+            OrcamentosParadosMaisDe5Dias = parados,
+            ResumoPorStatus = porStatus,
+            Orcamentos = itens.Take(35).ToList()
+        };
+    }
+
+    /// <summary>Ferramenta de leitura real: consultar_padroes (filtrada por oficinaId).</summary>
+    public async Task<ResultadoConsultarPadroes> ConsultarPadroesAsync(Guid oficinaId, string? filtroBusca, CancellationToken ct)
+    {
+        var oficina = await repo.ObterOficinaAsync(oficinaId, ct);
+        var padroes = await repo.ListarPadroesAsync(oficinaId, ct);
+
+        var itens = padroes.Select(p => new PadraoConsultaItem(p.Id, p.Titulo, p.Categoria, p.Ativo, p.Conteudo)).ToList();
+        if (!string.IsNullOrWhiteSpace(filtroBusca))
+        {
+            var termo = Normalizador.Normalizar(filtroBusca);
+            var filtrados = itens.Where(p =>
+                Normalizador.Normalizar(p.Titulo).Contains(termo) ||
+                Normalizador.Normalizar(p.Categoria).Contains(termo) ||
+                Normalizador.Normalizar(p.Conteudo).Contains(termo)).ToList();
+            if (filtrados.Count > 0)
+                itens = filtrados;
+        }
+
+        return new ResultadoConsultarPadroes
+        {
+            NomeOficina = oficina.Nome,
+            ValorDiariaOficina = oficina.ValorDiariaOficina,
+            MargemLucroPercentual = oficina.MargemLucroPercentual,
+            TaxasPercentual = oficina.TaxasPercentual,
+            AproveitamentoChapaPct = oficina.AproveitamentoChapaPct,
+            PerdaFitaPercentual = oficina.PerdaFitaPercentual,
+            PrazoPadraoDias = oficina.PrazoPadraoDias,
+            CondicoesPagamento = oficina.CondicoesPagamento,
+            DiretrizesMestreIa = oficina.DiretrizesIa,
+            TotalPadroes = padroes.Count,
+            TotalPadroesAtivos = padroes.Count(p => p.Ativo),
+            Padroes = itens
+        };
+    }
+
+    public async Task<IntencaoAssistente> ClassificarIntencaoAsync(string mensagem, string? historico, CancellationToken ct)
+    {
+        var heuristica = DetectarIntencaoDeterministica(mensagem);
+
+        IntencaoAssistente? classificadaIa = null;
+        try
+        {
+            classificadaIa = await ia.ClassificarIntencaoAsync(mensagem, historico, ct);
+        }
+        catch (FalhaExternaException)
+        {
+            // Se a IA estiver indisponível no classificador, usa a classificação determinística segura abaixo.
+        }
+
+        if (classificadaIa is null)
+            return heuristica ?? new IntencaoAssistente { Intencao = "orcamento", Ferramentas = [] };
+
+        // Se a heurística identificou claramente uma pergunta direta de ERP e a IA caiu em conversa_geral/orcamento sem medidas, garante consulta_erp!
+        if (heuristica is { Intencao: "consulta_erp" } && classificadaIa.Intencao is "conversa_geral" or "orcamento" && !ParecePedidoDeMovelComMedidas(mensagem))
+            return CombinarFerramentas(heuristica, classificadaIa);
+
+        if (classificadaIa.Intencao == "consulta_erp")
+            return GarantirFerramentasConsulta(mensagem, classificadaIa);
+
+        return classificadaIa;
+    }
+
+    public async Task<(string Resposta, IReadOnlyList<string> FerramentasUsadas, string? TextoWhatsApp)> ResponderConsultaAsync(
+        Guid oficinaId, string pergunta, string? historico, IntencaoAssistente intencao, CancellationToken ct)
+    {
+        var ajustada = GarantirFerramentasConsulta(pergunta, intencao);
+        var ferramentas = ajustada.Ferramentas.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        ResultadoConsultaEstoque? dadosEstoque = null;
+        ResultadoListarOrcamentos? dadosOrcamentos = null;
+        ResultadoConsultarPadroes? dadosPadroes = null;
+
+        if (ferramentas.Contains(FerramentaEstoque, StringComparer.OrdinalIgnoreCase))
+            dadosEstoque = await ConsultarEstoqueAsync(oficinaId, ajustada.FiltroBusca, ct);
+
+        if (ferramentas.Contains(FerramentaOrcamentos, StringComparer.OrdinalIgnoreCase))
+            dadosOrcamentos = await ListarOrcamentosAsync(oficinaId, ajustada.FiltroBusca, ct);
+
+        if (ferramentas.Contains(FerramentaPadroes, StringComparer.OrdinalIgnoreCase))
+            dadosPadroes = await ConsultarPadroesAsync(oficinaId, ajustada.FiltroBusca, ct);
+
+        var pediuListaComprasOuFalta = EhPerguntaDeFaltaOuListaCompras(pergunta);
+        var textoWhatsApp = pediuListaComprasOuFalta ? dadosEstoque?.ListaComprasMadeireira?.TextoProntoWhatsApp : null;
+
+        // Se o usuário pediu explicitamente o que falta no estoque ou a lista de compras/madeireira,
+        // garante que a lista consolidada pronta para WhatsApp agrupada por categoria seja entregue sem distorção!
+        if (pediuListaComprasOuFalta && dadosEstoque?.ListaComprasMadeireira is { } lc)
+        {
+            var sbDireto = new StringBuilder();
+            sbDireto.AppendLine($"Analisei *{lc.TotalOrcamentosConsiderados} orçamento(s) ativo(s)/aprovado(s)* cruzando com o saldo atual do seu estoque:");
+            sbDireto.AppendLine($"• Itens faltantes p/ produção: {lc.TotalItensParaComprar} (sendo {lc.TotalItensNaoCadastradosPendentes} pendente(s) de cadastro)");
+            if (lc.CustoEstimadoReposicao > 0)
+                sbDireto.AppendLine($"• Custo estimado de compra (itens precificados): {Formatacao.Moeda(lc.CustoEstimadoReposicao)}");
+            sbDireto.AppendLine($"• Insumos cadastrados zerados hoje: {dadosEstoque.TotalZerados} de {dadosEstoque.TotalItensCadastrados}");
+            sbDireto.AppendLine();
+            sbDireto.AppendLine("Segue a lista pronta para copiar e enviar no WhatsApp da madeireira:");
+            sbDireto.AppendLine();
+            sbDireto.Append(lc.TextoProntoWhatsApp);
+            return (sbDireto.ToString(), ferramentas, textoWhatsApp);
+        }
+
+        var pacoteJson = JsonSerializer.Serialize(new
+        {
+            consultar_estoque = dadosEstoque,
+            listar_orcamentos = dadosOrcamentos,
+            consultar_padroes = dadosPadroes
+        }, JsonErp);
+
+        try
+        {
+            var respostaIa = await ia.ResponderConsultaErpAsync(pergunta, historico, pacoteJson, ct);
+            if (!string.IsNullOrWhiteSpace(respostaIa))
+                return (respostaIa, ferramentas, textoWhatsApp);
+        }
+        catch (FalhaExternaException)
+        {
+            // Fallback determinístico com os dados reais do banco caso a API externa oscile.
+        }
+
+        return (FormatarRespostaObjetivaFallback(dadosEstoque, dadosOrcamentos, dadosPadroes), ferramentas, textoWhatsApp);
+    }
+
+    private static bool EhPerguntaDeFaltaOuListaCompras(string pergunta)
+    {
+        var norm = Normalizador.Normalizar(pergunta);
+        return Regex.IsMatch(norm, @"\b(falta|faltam|faltando|lista de compra|lista de compras|madeireira|pedido de compra|pedido de materiais|preciso comprar|precisamos comprar|comprar pro estoque|repor)\b");
+    }
+
+    public async Task<(MovimentacaoEstoqueExtraida Extraida, PreviaMovimentacaoEstoque? Previa)> PrepararPreviaMovimentacaoEstoqueAsync(
+        Guid oficinaId, string texto, CancellationToken ct)
+    {
+        var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
+        var extraida = await ia.InterpretarMovimentacaoEstoqueAsync(texto, catalogo, ct);
+        if (!extraida.EhMovimentacaoValida || extraida.Itens.Count == 0)
+            return (extraida, null);
+
+        var tipoOp = string.Equals(extraida.TipoOperacao, "saida", StringComparison.OrdinalIgnoreCase) ? "saida" : "entrada";
+        var avisos = new List<string>();
+        var itensPrevia = new List<ItemMovimentacaoPrevia>();
+
+        foreach (var it in extraida.Itens.Where(x => !string.IsNullOrWhiteSpace(x.Nome) && x.Quantidade > 0))
+        {
+            Insumo? existente = null;
+            if (!string.IsNullOrWhiteSpace(it.InsumoId) && Guid.TryParse(it.InsumoId, out var idParsed))
+                existente = catalogo.FirstOrDefault(c => c.Id == idParsed);
+
+            existente ??= catalogo.FirstOrDefault(c =>
+                Normalizador.Normalizar(c.Nome) == Normalizador.Normalizar(it.Nome));
+
+            var saldoAtual = existente?.QuantidadeEstoque ?? 0m;
+            var preco = it.PrecoUnitario is > 0 ? it.PrecoUnitario.Value : (existente?.PrecoCusto ?? 0m);
+            var saldoProj = tipoOp == "entrada"
+                ? saldoAtual + it.Quantidade
+                : Math.Max(0m, saldoAtual - it.Quantidade);
+
+            if (tipoOp == "saida" && existente is null)
+            {
+                avisos.Add($"O item '{it.Nome}' não foi encontrado no catálogo para baixa.");
+                continue;
+            }
+
+            if (tipoOp == "saida" && existente is not null && existente.QuantidadeEstoque < it.Quantidade)
+                avisos.Add($"Atenção: '{existente.Nome}' possui apenas {Formatacao.Num(existente.QuantidadeEstoque)} {existente.Unidade} em estoque (baixa solicitada: {Formatacao.Num(it.Quantidade)}).");
+
+            if (tipoOp == "entrada" && existente is null && preco <= 0)
+                avisos.Add($"Informe o preço unitário de custo para cadastrar o novo insumo '{it.Nome}'.");
+
+            itensPrevia.Add(new ItemMovimentacaoPrevia
+            {
+                InsumoId = existente?.Id,
+                Nome = existente?.Nome ?? it.Nome.Trim(),
+                Categoria = existente?.Categoria ?? it.Categoria,
+                Unidade = existente?.Unidade ?? it.Unidade,
+                EspessuraMm = existente?.EspessuraMm ?? it.EspessuraMm,
+                Quantidade = it.Quantidade,
+                PrecoUnitario = preco,
+                SaldoAtual = saldoAtual,
+                SaldoProjetado = saldoProj,
+                NovoCadastro = existente is null
+            });
+        }
+
+        if (itensPrevia.Count == 0)
+        {
+            var msgErro = avisos.Count > 0 ? string.Join(" ", avisos) : "Nenhum insumo válido identificado para movimentar no estoque.";
+            return (extraida with { EhMovimentacaoValida = false, MensagemAoUsuario = msgErro }, null);
+        }
+
+        var motivoPadrao = tipoOp == "entrada" ? "Entrada via Assistente IA" : "Baixa manual via Assistente IA";
+        return (extraida, new PreviaMovimentacaoEstoque
+        {
+            TipoOperacao = tipoOp,
+            FornecedorOuMotivo = string.IsNullOrWhiteSpace(extraida.FornecedorOuMotivo) ? motivoPadrao : extraida.FornecedorOuMotivo.Trim(),
+            Itens = itensPrevia,
+            Avisos = avisos
+        });
+    }
+
+    public async Task<(int TotalProcessados, string Mensagem)> ConfirmarMovimentacaoEstoqueAsync(
+        Guid oficinaId, string tipoOperacao, string? fornecedorOuMotivo, IReadOnlyList<ItemMovimentacaoPrevia> itens, CancellationToken ct)
+    {
+        var ehSaida = string.Equals(tipoOperacao, "saida", StringComparison.OrdinalIgnoreCase);
+        var motivo = string.IsNullOrWhiteSpace(fornecedorOuMotivo)
+            ? (ehSaida ? "Baixa via Assistente IA" : "Entrada via Assistente IA")
+            : fornecedorOuMotivo.Trim();
+
+        if (!ehSaida)
+        {
+            var catalogo = (await repo.ListarInsumosAsync(oficinaId, ct)).ToDictionary(i => i.Id);
+            var processados = 0;
+            foreach (var it in itens.Where(x => !string.IsNullOrWhiteSpace(x.Nome) && x.Quantidade > 0))
+            {
+                if (it.InsumoId is { } idExistente && catalogo.TryGetValue(idExistente, out var insExistente) && it.PrecoUnitario <= 0)
+                {
+                    await repo.RegistrarMovimentacaoEstoqueAsync(oficinaId, insExistente.Id, null, "entrada", it.Quantidade, motivo, ct);
+                    processados++;
+                    continue;
+                }
+
+                if (it.PrecoUnitario <= 0)
+                    continue;
+
+                await orcService.ImportarNotaAsync(oficinaId, motivo, [new ItemNotaFiscal
+                {
+                    Nome = it.Nome.Trim(),
+                    Categoria = it.Categoria,
+                    Unidade = it.Unidade,
+                    EspessuraMm = it.EspessuraMm,
+                    Quantidade = it.Quantidade,
+                    PrecoUnitario = it.PrecoUnitario
+                }], "assistente_chat", ct);
+                processados++;
+            }
+            return (processados, $"✅ Entrada confirmada: {processados} item(ns) atualizado(s) no estoque!");
+        }
+        else
+        {
+            var catalogo = (await repo.ListarInsumosAsync(oficinaId, ct)).ToList();
+            var processados = 0;
+            foreach (var it in itens.Where(x => x.Quantidade > 0))
+            {
+                var insumo = it.InsumoId is { } guid
+                    ? catalogo.FirstOrDefault(c => c.Id == guid)
+                    : catalogo.FirstOrDefault(c => Normalizador.Normalizar(c.Nome) == Normalizador.Normalizar(it.Nome));
+
+                if (insumo is null) continue;
+                await repo.RegistrarMovimentacaoEstoqueAsync(oficinaId, insumo.Id, null, "saida_projeto", it.Quantidade, motivo, ct);
+                processados++;
+            }
+            return (processados, $"✅ Baixa confirmada: {processados} item(ns) debitado(s) do estoque!");
+        }
+    }
+
+    private static bool ParecePedidoDeMovelComMedidas(string texto)
+    {
+        var norm = Normalizador.Normalizar(texto);
+        var temMedida = Regex.IsMatch(norm, @"\b\d+([.,]\d+)?\s*(m|cm|mm|por|x)\b");
+        var temMovel = Regex.IsMatch(norm, @"\b(balcao|armario|roupeiro|guarda.?roupa|cozinha|painel|gaveta|porta|prateleira|closet|nicho|bancada|gabinete)\b");
+        return temMedida && temMovel;
+    }
+
+    private static IntencaoAssistente? DetectarIntencaoDeterministica(string texto)
+    {
+        var norm = Normalizador.Normalizar(texto);
+        if (string.IsNullOrWhiteSpace(norm) || ParecePedidoDeMovelComMedidas(texto))
+            return null;
+
+        // Movimentação explícita de estoque (entrada/baixa)
+        if (Regex.IsMatch(norm, @"\b(chegaram|chegou|comprei|compramos|dar entrada|da entrada|lancar entrada|dar baixa|da baixa|baixar do estoque|retira do estoque|retirar do estoque)\b"))
+            return new IntencaoAssistente { Intencao = "movimentacao_estoque", Ferramentas = [] };
+
+        var ferramentas = InferirFerramentasPorTexto(norm);
+        var parecePergunta = texto.Contains('?') ||
+            Regex.IsMatch(norm, @"\b(o que|oq|quais|qual|quanto|quantos|quantas|temos|tenho|tem |falta|faltam|faltando|zerado|zerados|abaixo do minimo|listar|liste|mostra|mostre|resumo|status|valor da esteira|faturamento|lucro|lista de compra|lista de compras|madeireira|preciso comprar)\b");
+
+        if (parecePergunta && ferramentas.Count > 0)
+            return new IntencaoAssistente { Intencao = "consulta_erp", Ferramentas = ferramentas };
+
+        return null;
+    }
+
+    private static List<string> InferirFerramentasPorTexto(string norm)
+    {
+        var f = new List<string>();
+        if (Regex.IsMatch(norm, @"\b(estoque|insumo|insumos|zerado|zerados|zerada|falta|faltam|faltando|acabou|minimo|saldo|catalogo|chapa|chapas|fita|dobradica|corredica|puxador|ferragem|ferragens|comprar|lista de compra|lista de compras|madeireira|repor)\b"))
+            f.Add(FerramentaEstoque);
+
+        if (Regex.IsMatch(norm, @"\b(orcamento|orcamentos|esteira|faturamento|lucro|receita|cliente|clientes|aprovado|aprovados|producao|rascunho|rascunhos|enviado|parado|parados|pedido|pedidos|venda|vendas|#\d+)\b"))
+            f.Add(FerramentaOrcamentos);
+
+        if (Regex.IsMatch(norm, @"\b(padrao|padroes|regra|regras|diretriz|diretrizes|construtiv|diaria|margem|taxa|taxas|aproveitamento|prazo)\b"))
+            f.Add(FerramentaPadroes);
+
+        return f;
+    }
+
+    private static IntencaoAssistente CombinarFerramentas(IntencaoAssistente a, IntencaoAssistente b)
+    {
+        var uniao = a.Ferramentas.Concat(b.Ferramentas).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return new IntencaoAssistente
+        {
+            Intencao = "consulta_erp",
+            Ferramentas = uniao.Count > 0 ? uniao : [FerramentaEstoque, FerramentaOrcamentos],
+            FiltroBusca = b.FiltroBusca ?? a.FiltroBusca
+        };
+    }
+
+    private static IntencaoAssistente GarantirFerramentasConsulta(string pergunta, IntencaoAssistente intencao)
+    {
+        var inferidas = InferirFerramentasPorTexto(Normalizador.Normalizar(pergunta));
+        var todas = intencao.Ferramentas.Concat(inferidas).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (todas.Count == 0)
+            todas = [FerramentaEstoque, FerramentaOrcamentos, FerramentaPadroes];
+
+        return intencao with { Intencao = "consulta_erp", Ferramentas = todas };
+    }
+
+    private static string FormatarRespostaObjetivaFallback(
+        ResultadoConsultaEstoque? estoque,
+        ResultadoListarOrcamentos? orcamentos,
+        ResultadoConsultarPadroes? padroes)
+    {
+        var sb = new StringBuilder();
+        if (estoque is not null)
+        {
+            sb.AppendLine($"📦 Estoque ({estoque.TotalItensCadastrados} itens cadastrados | valor atual: {Formatacao.Moeda(estoque.ValorTotalEmEstoque)}):");
+            sb.AppendLine($"• Zerados: {estoque.TotalZerados} | Abaixo do mínimo: {estoque.TotalAbaixoDoMinimo} | Em dia: {estoque.TotalOk}");
+            foreach (var z in estoque.ItensZerados.Take(12))
+                sb.AppendLine($"  - [ZERADO] {z.Nome} (mínimo: {Formatacao.Num(z.EstoqueMinimo)} {z.Unidade} | custo: {Formatacao.Moeda(z.PrecoCusto)})");
+            foreach (var a in estoque.ItensAbaixoDoMinimo.Take(10))
+                sb.AppendLine($"  - [BAIXO] {a.Nome}: {Formatacao.Num(a.QuantidadeEstoque)}/{Formatacao.Num(a.EstoqueMinimo)} {a.Unidade}");
+            sb.AppendLine();
+        }
+        if (orcamentos is not null)
+        {
+            sb.AppendLine($"📊 Esteira de Orçamentos ({orcamentos.TotalOrcamentos} total | {orcamentos.TotalAtivosNaEsteira} ativos):");
+            sb.AppendLine($"• Valor total na esteira: {Formatacao.Moeda(orcamentos.ValorTotalEsteira)} | Lucro previsto: {Formatacao.Moeda(orcamentos.LucroEstimadoEsteira)}");
+            foreach (var o in orcamentos.Orcamentos.Take(10))
+                sb.AppendLine($"  - #{o.Numero} {o.ClienteNome} ({o.Ambiente}): {Formatacao.Moeda(o.PrecoFinal)} [{o.Status.ToUpperInvariant()}]");
+            sb.AppendLine();
+        }
+        if (padroes is not null)
+        {
+            sb.AppendLine($"⚙️ Oficina {padroes.NomeOficina} — Diária: {Formatacao.Moeda(padroes.ValorDiariaOficina)} | Margem: {Formatacao.Num(padroes.MargemLucroPercentual)}% | Taxas: {Formatacao.Num(padroes.TaxasPercentual)}%");
+            sb.AppendLine($"• Padrões construtivos: {padroes.TotalPadroesAtivos} ativo(s) de {padroes.TotalPadroes} cadastrado(s).");
+            foreach (var p in padroes.Padroes)
+                sb.AppendLine($"  - {(p.Ativo ? "[ATIVO]" : "[INATIVO]")} {p.Titulo} ({p.Categoria})");
+        }
+        return sb.ToString().Trim();
+    }
 }

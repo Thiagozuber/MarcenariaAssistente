@@ -84,18 +84,27 @@ public static class MotorOrcamento
         }
 
         var custoMateriais = Arred(linhas.Sum(l => l.Total));
-        var custoMaoDeObra = Arred(projeto.DiasTrabalho * p.ValorDiariaOficina);
-        if (projeto.DiasTrabalho <= 0) avisos.Add("Dias de trabalho não informados: mão de obra ficou zerada.");
 
+        var diariaEfetiva = p.ValorDiariaOficina > 0 ? p.ValorDiariaOficina : 400m;
+        if (p.ValorDiariaOficina <= 0)
+            avisos.Add($"Diária da oficina estava zerada/inválida: aplicada diária padrão de R$ {diariaEfetiva:0.00}.");
+
+        var diasEfetivos = projeto.DiasTrabalho > 0 ? projeto.DiasTrabalho : EstimarDiasTrabalho(projeto.Modulos);
+        if (projeto.DiasTrabalho <= 0)
+            avisos.Add($"Dias de trabalho não informados: estimado automaticamente em {diasEfetivos:0.#} dia(s).");
+
+        var custoMaoDeObra = Arred(diasEfetivos * diariaEfetiva);
         var custoTotal = custoMateriais + custoMaoDeObra;
 
         // Fórmula de Margem sobre Venda (Gross Margin) com Proteção de Taxas:
         // Preço de Venda = Custo / (1 - (Margem% + Taxas%))
-        // Garante que a margem desejada permaneça intacta no bolso mesmo após o desconto das taxas da maquininha/impostos.
-        var margemFracao = p.MargemLucroPercentual / 100m;
-        var taxasFracao = p.TaxasPercentual / 100m;
+        // Fechamento exato: PrecoFinal = CustoMateriais + CustoMaoDeObra + ValorMargem (Lucro Líquido) + ValorTaxas.
+        var margemPct = p.MargemLucroPercentual >= 0 ? p.MargemLucroPercentual : 30m;
+        var taxasPct = p.TaxasPercentual >= 0 ? p.TaxasPercentual : 5m;
+        var margemFracao = margemPct / 100m;
+        var taxasFracao = taxasPct / 100m;
         var divisor = 1m - (margemFracao + taxasFracao);
-        
+
         // Se a soma ultrapassar 95%, limita o divisor a 5% para evitar divisão por zero ou negativa
         if (divisor <= 0.05m) divisor = 0.05m;
 
@@ -103,8 +112,10 @@ public static class MotorOrcamento
         var precoArredondado = Math.Ceiling(precoCalculado / 10m) * 10m; // arredonda comercialmente para cima
 
         var valorTaxas = Arred(precoArredondado * taxasFracao);
-        var valorMargem = Arred(precoArredondado * margemFracao);
-        var valorArredondamento = precoArredondado - precoCalculado;
+        var valorArredondamento = Arred(precoArredondado - precoCalculado);
+        // O lucro líquido absorve os centavos do arredondamento comercial para fechar 100%:
+        // Material + Mão de Obra + Lucro Líquido (ValorMargem) + Taxas == PrecoFinal
+        var valorMargem = Arred(precoArredondado - custoTotal - valorTaxas);
 
         return new ResultadoOrcamento
         {
@@ -120,6 +131,15 @@ public static class MotorOrcamento
             MetrosFita = fitaComPerda,
             Avisos = avisos,
         };
+    }
+
+    /// <summary>Estima dias mínimos de fabricação + instalação com base nos módulos, portas e gavetas (nunca <= 0).</summary>
+    public static decimal EstimarDiasTrabalho(IReadOnlyList<Modulo> modulos)
+    {
+        if (modulos is null || modulos.Count == 0) return 1.0m;
+        var totalModulos = modulos.Sum(m => Math.Max(1, m.Quantidade));
+        var complexidade = modulos.Sum(m => (m.Gavetas * 0.2m + m.Portas * 0.1m) * Math.Max(1, m.Quantidade));
+        return Math.Max(1.0m, Math.Round(totalModulos * 1.0m + complexidade, 1, MidpointRounding.AwayFromZero));
     }
 
     public static int DobradicasPorPorta(decimal alturaPortaM) => alturaPortaM switch
