@@ -14,6 +14,7 @@ public interface ITranscritorAudio
     Task<string?> TranscreverAsync(byte[] audio, string mimeType, CancellationToken ct);
     Task<PedidoInterpretado?> InterpretarPedidoAsync(string texto, IReadOnlyList<Insumo> catalogo, string? diretrizesOficina, CancellationToken ct);
     bool Configurado { get; }
+    Task<(bool Ok, string? Erro)> DiagnosticarAsync(CancellationToken ct);
     /// <summary>Estrutura um texto qualquer em JSON tipado (usado como reforço quando a visão do Gemini falha em PDFs digitais).</summary>
     Task<T?> EstruturarAsync<T>(string sistema, string usuario, string schema, CancellationToken ct) where T : class;
 }
@@ -31,6 +32,31 @@ public sealed class GroqTranscritor(HttpClient http, IOptions<GroqOptions> opcoe
     private static DateTimeOffset _expira = DateTimeOffset.MinValue;
 
     public bool Configurado => !string.IsNullOrWhiteSpace(opcoes.Value.ApiKey);
+
+    public async Task<(bool Ok, string? Erro)> DiagnosticarAsync(CancellationToken ct)
+    {
+        var apiKey = opcoes.Value.ApiKey;
+        if (string.IsNullOrWhiteSpace(apiKey))
+            return (false, "Chave do Groq não configurada.");
+
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(8));
+            using var req = new HttpRequestMessage(HttpMethod.Get, "openai/v1/models");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            using var resp = await http.SendAsync(req, cts.Token);
+            if (resp.IsSuccessStatusCode)
+                return (true, null);
+
+            var msg = $"HTTP {(int)resp.StatusCode}";
+            return (false, msg);
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+    }
 
     private async Task<IReadOnlyList<string>> ObterModelosTextoAsync(string apiKey, CancellationToken ct)
     {

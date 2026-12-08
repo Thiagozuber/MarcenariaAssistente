@@ -141,6 +141,34 @@
                     </div>
                 </div>
 
+                <div class="onboarding-card hidden" id="onboardingCard">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                        <div>
+                            <b style="font-size:15px; color:var(--primary);">🚀 Primeiros Passos na Oficina</b>
+                            <span style="font-size:12.5px; color:var(--text-muted); margin-left:6px;">Complete os 4 passos para deixar tudo pronto para vender</span>
+                        </div>
+                        <button type="button" class="btn-outline btn-sm" onclick="dispensarOnboarding()">✓ Dispensar guia</button>
+                    </div>
+                    <div class="onb-grid">
+                        <div class="onb-step" id="onbStepOficina" onclick="switchTab('config')">
+                            <span>1️⃣</span>
+                            <div><b>Configurar Oficina</b><br><span style="color:var(--text-muted);">Diária, margem e marca</span></div>
+                        </div>
+                        <div class="onb-step" id="onbStepEstoque" onclick="switchTab('estoque')">
+                            <span>2️⃣</span>
+                            <div><b>Cadastrar Insumos</b><br><span style="color:var(--text-muted);">Chapas, fitas e ferragens</span></div>
+                        </div>
+                        <div class="onb-step" id="onbStepOrc" onclick="irParaAssistenteAudio()">
+                            <span>3️⃣</span>
+                            <div><b>Criar Orçamento</b><br><span style="color:var(--text-muted);">Fale um áudio de 20s para a IA</span></div>
+                        </div>
+                        <div class="onb-step" id="onbStepCaixa" onclick="switchTab('clientes')">
+                            <span>4️⃣</span>
+                            <div><b>Clientes & Caixa</b><br><span style="color:var(--text-muted);">Acompanhe sinais e parcelas</span></div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="stats-grid">
                     <div class="stat-card"><div class="stat-label">Orçamentos Ativos</div><div class="stat-value" id="visaoKpiAtivos">0</div></div>
                     <div class="stat-card"><div class="stat-label">Valor em Esteira</div><div class="stat-value" id="visaoKpiValor">R$ 0,00</div></div>
@@ -181,6 +209,7 @@
                             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0;">
                                 <b id="chatCurrentTitle" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:360px;">Nova conversa</b>
                                 <span class="badge-primary">📊 ERP conectado</span>
+                                <span class="help-tip" tabindex="0" data-tip="Fale por áudio, envie nota fiscal, planta em PDF ou foto de móvel. Nada é salvo no estoque, caixa ou esteira sem sua aprovação.">?</span>
                             </div>
                             <button class="btn-outline btn-sm" id="btnEncerrarConversa" onclick="limparConversaAtual()">🔒 Encerrar</button>
                         </div>
@@ -220,9 +249,9 @@
 
                 <div class="card">
                     <div class="card-title">
-                        <span>🗂️ Esteira de Orçamentos</span>
+                        <span>🗂️ Esteira de Orçamentos <span class="help-tip" tabindex="0" data-tip="A prévia do PDF não muda o status. Ao mudar para Aprovado, o sistema baixa os materiais do estoque atomicamente e oferece atalho para lançar o sinal no Caixa.">?</span></span>
                         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                            <input type="text" id="buscaOrcamentos" placeholder="🔍 Filtrar por cliente, nº ou status..." oninput="renderizarTabelaOrcamentos()" style="width:230px; margin:0; padding:6px 10px; font-size:12.5px;">
+                            <input type="text" id="buscaOrcamentos" name="filtro_orcamentos" autocomplete="off" placeholder="🔍 Filtrar por cliente, nº ou status..." oninput="renderizarTabelaOrcamentos()" style="width:230px; margin:0; padding:6px 10px; font-size:12.5px;">
                             <button onclick="irParaAssistenteAudio()" class="btn-sm">🎙️ Novo por Áudio</button>
                             <button onclick="carregarDashboard()" class="btn-sm btn-outline">🔄 Atualizar</button>
                         </div>
@@ -250,7 +279,7 @@
                         </div>
                         <input type="hidden" id="insumoEditId">
                         <label class="field-label">Descrição do Material / Ferragem:</label>
-                        <input type="text" id="insumoNome" placeholder="Ex: MDF Branco TX 15mm 2,75x1,85">
+                        <input type="text" id="insumoNome" name="insumo_nome" autocomplete="off" placeholder="Ex: MDF Branco TX 15mm 2,75x1,85">
                         <div class="form-row-2">
                             <div>
                                 <label class="field-label">Categoria:</label>
@@ -276,9 +305,9 @@
                             </div>
                         </div>
                         <div class="form-row-3">
-                            <div><label class="field-label">Custo (R$):</label><input type="number" id="insumoPreco" step="0.01" min="0" placeholder="285.00"></div>
-                            <div><label class="field-label">Estoque Atual:</label><input type="number" id="insumoQtdEstoque" step="0.1" min="0" placeholder="10"></div>
-                            <div><label class="field-label">Est. Mínimo:</label><input type="number" id="insumoMinimo" step="0.1" min="0" placeholder="3"></div>
+                            <div><label class="field-label">Custo (R$):</label><input type="number" id="insumoPreco" autocomplete="off" step="0.01" min="0" placeholder="0,00"></div>
+                            <div><label class="field-label">Estoque Atual:</label><input type="number" id="insumoQtdEstoque" autocomplete="off" step="0.1" min="0" placeholder="0"></div>
+                            <div><label class="field-label">Est. Mínimo:</label><input type="number" id="insumoMinimo" autocomplete="off" step="0.1" min="0" placeholder="0"></div>
                         </div>
                         <label style="font-size:12.5px; display:flex; align-items:center; gap:8px; cursor:pointer; margin:4px 0 12px 0;">
                             <input type="checkbox" id="insumoControlarEstoque" checked style="width:auto; margin:0;">
@@ -289,9 +318,9 @@
 
                     <div class="card">
                         <div class="card-title">
-                            <span>🪵 Catálogo de Preços & Saldo</span>
+                            <span>🪵 Catálogo de Preços & Saldo <span class="help-tip" tabindex="0" data-tip="Cadastre um item por material (sem duplicados). Desmarque 'Controlar saldo' para itens comprados apenas sob demanda.">?</span></span>
                             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                                <input type="text" id="buscaInsumos" placeholder="🔍 Filtrar material..." oninput="renderizarTabelaInsumos()" style="width:200px; margin:0; padding:6px 10px; font-size:12.5px;">
+                                <input type="text" id="buscaInsumos" name="filtro_insumos" autocomplete="off" placeholder="🔍 Filtrar material..." oninput="renderizarTabelaInsumos()" style="width:200px; margin:0; padding:6px 10px; font-size:12.5px;">
                                 <button onclick="carregarInsumos()" class="btn-sm btn-outline">🔄 Atualizar</button>
                             </div>
                         </div>
@@ -357,7 +386,7 @@
                         <div class="card-title">
                             <span>👥 Carteira de Clientes</span>
                             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                                <input type="text" id="buscaClientes" placeholder="🔍 Filtrar por nome ou WhatsApp..." oninput="renderizarTabelaClientes()" style="width:220px; margin:0; padding:6px 10px; font-size:12.5px;">
+                                <input type="text" id="buscaClientes" name="filtro_clientes" autocomplete="off" placeholder="🔍 Filtrar por nome ou WhatsApp..." oninput="renderizarTabelaClientes()" style="width:220px; margin:0; padding:6px 10px; font-size:12.5px;">
                                 <button onclick="carregarClientes()" class="btn-sm btn-outline">🔄 Atualizar</button>
                             </div>
                         </div>
@@ -425,7 +454,7 @@
                                 </select>
                             </div>
                         </div>
-                        <div class="form-row-2">
+                        <div class="form-row-3">
                             <div>
                                 <label class="field-label">Orçamento Vinculado (opcional):</label>
                                 <select id="caixaOrcamentoSelect"><option value="">Sem vínculo</option></select>
@@ -433,6 +462,10 @@
                             <div>
                                 <label class="field-label">Data:</label>
                                 <input type="date" id="caixaDataInput">
+                            </div>
+                            <div>
+                                <label class="field-label">Parcelas (1 = à vista):</label>
+                                <input type="number" id="caixaParcelasInput" min="1" max="24" value="1">
                             </div>
                         </div>
                         <label class="field-label">Descrição:</label>
@@ -489,7 +522,7 @@
             <section id="tab-config" class="tab-content">
                 <div class="page-head">
                     <div>
-                        <h2>⚙️ Configurações</h2>
+                        <h2>⚙️ Configurações <span class="help-tip" tabindex="0" data-tip="Ajuste diária, margem, taxas, padrões construtivos lidos pela IA, canais (Telegram/WhatsApp) e convites da sua equipe.">?</span></h2>
                         <p>Parâmetros da oficina, padrões construtivos da IA, canais e equipe.</p>
                     </div>
                 </div>
@@ -526,6 +559,13 @@
                                 <div><label class="field-label">Diária Oficina (R$):</label><input type="number" id="cfgDiaria" step="10" value="400"></div>
                                 <div><label class="field-label">Margem Líquida (%):</label><input type="number" id="cfgMargem" step="1" value="30"></div>
                                 <div><label class="field-label">Taxas/Imposto (%):</label><input type="number" id="cfgTaxas" step="0.5" value="5"></div>
+                            </div>
+                            <div style="background:var(--box-bg); border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin:4px 0 12px 0;">
+                                <label style="font-size:13px; display:flex; align-items:center; gap:8px; cursor:pointer; margin:0;">
+                                    <input type="checkbox" id="cfgUsarMaoDeObra" checked style="width:auto; margin:0;">
+                                    <b>👷 Usar dias de trabalho no cálculo de mão de obra</b>
+                                </label>
+                                <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">Desative se você prefere precificar apenas por materiais + margem/taxas, sem multiplicar diária por dias trabalhados.</div>
                             </div>
                             <div class="form-row-3">
                                 <div><label class="field-label">Aproveit. Chapa (%):</label><input type="number" id="cfgAproveitamento" step="1" value="82"></div>
@@ -644,7 +684,7 @@
                 <div id="subtab-convites" class="sub-tab-panel">
                     <div class="grid">
                         <div class="card">
-                            <div class="card-title"><span>🎟️ Gerar & Enviar Convite</span></div>
+                            <div class="card-title"><span>🎟️ Gerar & Enviar Convite <span class="help-tip" tabindex="0" data-tip="O cadastro público é bloqueado. Gere um link único com validade para convidar operadores ou administradores da sua oficina.">?</span></span></div>
                             <div class="form-row-2">
                                 <div>
                                     <label class="field-label">Tipo de Convite:</label>

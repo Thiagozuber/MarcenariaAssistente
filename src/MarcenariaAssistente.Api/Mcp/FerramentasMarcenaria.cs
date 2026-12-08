@@ -37,14 +37,14 @@ public sealed class FerramentasMarcenaria(IRepositorio repo, OrcamentoService or
         return $"OK - Estoque do insumo {insumoId} atualizado para {quantidade:0.##}";
     }
 
-    [McpServerTool(Name = "alterar_status_orcamento"), Description("Altera o status do orçamento (enviado, aprovado, em_producao, pronto, entregue, cancelado). Quando 'aprovado', debita estoque automaticamente.")]
+    [McpServerTool(Name = "alterar_status_orcamento"), Description("Altera o status do orçamento (enviado, aprovado, em_producao, pronto, entregue, cancelado). Quando 'aprovado', debita estoque atomicamente.")]
     public async Task<string> AlterarStatusOrcamento(
         [Description("ID UUID do orçamento")] Guid orcamentoId,
         [Description("Novo status: enviado | aprovado | em_producao | pronto | entregue | cancelado")] string novoStatus,
         CancellationToken ct)
     {
-        var (status, aviso) = await orcamentos.AlterarStatusAsync(OficinaId, orcamentoId, novoStatus.ToLowerInvariant(), ct);
-        return JsonSerializer.Serialize(new { status, aviso }, Json);
+        var res = await orcamentos.AlterarStatusAsync(OficinaId, orcamentoId, novoStatus.ToLowerInvariant(), ct);
+        return JsonSerializer.Serialize(new { res.Ok, res.Codigo, res.Status, res.EstoqueBaixado, res.Aviso, res.Faltantes }, Json);
     }
 
     [McpServerTool(Name = "obter_pedido_madeireira", ReadOnly = true), Description("Gera o texto da lista de compras formatado para enviar no WhatsApp do vendedor da madeireira.")]

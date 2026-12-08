@@ -55,3 +55,21 @@ Roadmap reorganizado em **5 etapas sequenciais por ordem de dependência e prior
 - [x] Substituir abas horizontais por **Sidebar fixa (desktop)** e **Bottom Bar (mobile)** sem rolagem lateral, organizando nas **7 telas**: *Visão Geral, Assistente IA, Orçamentos, Estoque, Clientes, Caixa e Configurações* (itens 18 e 19).
 - [x] Criar tela inicial **Visão Geral** com 4 cards de KPIs + atalho de áudio (item 20).
 - [x] Limpar a tabela de **Orçamentos** (corrigir seletor de status cortado e consolidar botões por linha) e abrir **Prévia de PDF em modal** (`?inline=true`) antes de baixar ou enviar no WhatsApp (itens 21 e 22).
+
+---
+
+## Etapa 6 (Prioridade 1 — Hardening) — Segurança, Multi-Tenant, CSRF, Sessão Ativa, Cadastro Atômico e Webhooks
+- [x] **Banco de Dados (`012_hardening_atomicidade.sql`):** adicionar `estoque_baixado` em `orcamentos` e RPC transacional `fn_cadastrar_por_convite` (`FOR UPDATE`, zero órfãos).
+- [x] **Sessão Ativa, CSRF e Escopo Admin (`AuthService.cs`, `Program.cs`, `app-core.js`):** revalidar `usuario.Ativo` com invalidação imediata ao bloquear; adicionar proteção CSRF (`csrf_token` + `X-CSRF-Token`) apenas em rotas autenticadas por cookie (`/api/web/*` e `/api/auth/logout`), sem afetar `/telegram/webhook`, `/webhook/whatsapp` ou `/health`.
+- [x] **Bootstrap Super Admin & Webhooks:** criar bootstrap opcional do primeiro `super_admin` no startup; implementar WhatsApp Dual-API (`GET`/`POST /webhook/whatsapp` para Meta Cloud API + Evolution API) sem quebrar startup/Telegram se não configurado.
+- [x] **Limpeza `README.md`:** remover token exposto do bot Telegram e documentar migrações (`001` a `012`) e variáveis de ambiente.
+
+## Etapa 7 (Prioridade 2 — Hardening) — Ciclo Atômico de Estoque, Fabricação, Entrega e Entradas
+- [x] Referência confiável de `InsumoId` em `LinhaCusto` (`MotorOrcamento.cs`).
+- [x] RPC transacional `fn_transicionar_status_orcamento` para baixa/estorno atômicos, bloqueio por saldo insuficiente (com override explícito) e regras corretas de fabricação/entrega/cancelamento.
+- [x] Persistência de `notas_fiscais` no web com validação `quantidade > 0` e `preco >= 0`, áudio de compra em fala comum e reconhecimento de foto de produto/insumo.
+
+## Etapa 8 (Prioridade 3 — Hardening) — Onboarding, Tooltips, Erros HTTP, Diagnóstico Real de IA e PDF
+- [x] Guia "Primeiros Passos" na Visão Geral + tooltips explicativos (`.help-tip`) nas 7 telas.
+- [x] Padronizar retornos de erro HTTP (sem HTTP 200 com detalhe técnico de exceção em `/api/web/assistente`).
+- [x] Diagnóstico real do Groq (`GroqOk` via ping HTTP real) e prévia de PDF sem alterar `rascunho` para `enviado` + estabilidade de fontes no Render.

@@ -36,8 +36,11 @@ internal static class Prompts
           fundoInsumoId (categoria fundo), fitaInsumoId, dobradicaInsumoId, corredicaInsumoId, puxadorInsumoId.
           Se não houver item compatível, use null (o sistema usa o padrão). NUNCA invente ids.
         - itensAvulsos: só itens do catálogo explicitamente pedidos (ex.: pés, LED), com quantidade na unidade do insumo.
-        - diasTrabalho: dias de fabricação + instalação informados pelo marceneiro; 0 se não informado.
-        - prazoEntregaDias: só se ele disser o prazo de entrega ao cliente; senão null.
+        - diasTrabalho: SOMENTE dias de fabricação/mão de obra na oficina quando o marceneiro informar explicitamente (ex.: "3 dias de trabalho", "2 dias de mão de obra"). NUNCA use o prazo de entrega ao cliente como diasTrabalho! Se não informado, use 0.
+        - prazoEntregaDias: prazo de entrega combinado com o cliente (ex.: "prazo 20 dias", "entrega em 15 dias"); se não informado, use null. Nunca copie prazoEntregaDias para diasTrabalho.
+        - condicoesPagamento: condições de pagamento se informadas no pedido (ex.: "40% de entrada e restante em 3x no cartão"); senão null.
+        - sinalPercentual: percentual de entrada/sinal se informado (ex.: 40 para "40% de sinal"); senão null.
+        - numeroParcelas: número de parcelas se informado (ex.: 3 para "em 3x"); senão null.
         - cliente: nome do cliente como dito (ex.: "Sr. Carlos"); null se não dito.
         - ambiente: título curto para o cliente (ex.: "Cozinha - balcão inferior").
         - especificacoes: 3 a 6 linhas técnicas para o cliente, SEM preços (ex.: "MDF 15mm Branco TX na caixaria e frentes",
@@ -119,6 +122,16 @@ internal static class Prompts
         - tipoOperacao: "entrada" (chegou, comprou, adicionar, repor, cadastrar) ou "saida" (baixar, retirar, gastou, usou, saída).
         - precoUnitario: preencha apenas se o usuário informou preço/custo unitário; se não informou, retorne null (o sistema usará o custo atual cadastrado).
         - Se não houver item nem quantidade compreensíveis, retorne ehMovimentacaoValida = false e explique o que faltou em mensagemAoUsuario.
+        """;
+
+    public const string AnaliseImagemGeral = """
+        Você é um especialista sênior em marcenaria sob medida analisando uma foto enviada pelo marceneiro.
+        A imagem NÃO é uma nota fiscal nem uma planta técnica com cotas completas — pode ser a foto de um insumo/ferragem/chapa ou a foto de referência de um móvel/ambiente.
+        Regras:
+        - Responda em português do Brasil de forma objetiva e prática.
+        - Se for um insumo, chapa ou ferragem: identifique o material/tipo provável, verifique se há algo parecido no CATÁLOGO enviado e oriente como cadastrar ou dar entrada no estoque.
+        - Se for um móvel ou ambiente de referência: descreva os módulos principais (ex.: balcão, aéreo, roupeiro, painel), ferragens prováveis e pergunte apenas as medidas faltantes (largura × altura × profundidade) para montar o orçamento.
+        - Nunca invente preços ou medidas que não estejam visíveis.
         """;
 }
 

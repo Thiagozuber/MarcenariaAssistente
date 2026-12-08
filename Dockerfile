@@ -27,6 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-dejavu-core \
     fonts-liberation \
     libgdiplus \
+    && fc-cache -fv \
     && rm -rf /var/lib/apt/lists/*
 
 # Limitações de memória do Garbage Collector do .NET para container de 512MB

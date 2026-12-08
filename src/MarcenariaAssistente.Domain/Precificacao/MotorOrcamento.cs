@@ -85,15 +85,23 @@ public static class MotorOrcamento
 
         var custoMateriais = Arred(linhas.Sum(l => l.Total));
 
-        var diariaEfetiva = p.ValorDiariaOficina > 0 ? p.ValorDiariaOficina : 400m;
-        if (p.ValorDiariaOficina <= 0)
-            avisos.Add($"Diária da oficina estava zerada/inválida: aplicada diária padrão de R$ {diariaEfetiva:0.00}.");
+        decimal custoMaoDeObra;
+        if (!p.UsarDiasMaoDeObra)
+        {
+            custoMaoDeObra = 0m;
+        }
+        else
+        {
+            var diariaEfetiva = p.ValorDiariaOficina > 0 ? p.ValorDiariaOficina : 400m;
+            if (p.ValorDiariaOficina <= 0)
+                avisos.Add($"Diária da oficina estava zerada/inválida: aplicada diária padrão de R$ {diariaEfetiva:0.00}.");
 
-        var diasEfetivos = projeto.DiasTrabalho > 0 ? projeto.DiasTrabalho : EstimarDiasTrabalho(projeto.Modulos);
-        if (projeto.DiasTrabalho <= 0)
-            avisos.Add($"Dias de trabalho não informados: estimado automaticamente em {diasEfetivos:0.#} dia(s).");
+            var diasEfetivos = projeto.DiasTrabalho > 0 ? projeto.DiasTrabalho : EstimarDiasTrabalho(projeto.Modulos);
+            if (projeto.DiasTrabalho <= 0)
+                avisos.Add($"Dias de trabalho não informados: estimado automaticamente em {diasEfetivos:0.#} dia(s).");
 
-        var custoMaoDeObra = Arred(diasEfetivos * diariaEfetiva);
+            custoMaoDeObra = Arred(diasEfetivos * diariaEfetiva);
+        }
         var custoTotal = custoMateriais + custoMaoDeObra;
 
         // Fórmula de Margem sobre Venda (Gross Margin) com Proteção de Taxas:
@@ -171,14 +179,15 @@ public static class MotorOrcamento
     {
         var chapas = ChapasNecessarias(area, p);
         return new LinhaCusto(insumo.Nome, "chapa", chapas, insumo.PrecoCusto, Arred(chapas * insumo.PrecoCusto),
-            $"{Arred(area)} m² úteis, aproveitamento {p.AproveitamentoChapaPercentual}%");
+            $"{Arred(area)} m² úteis, aproveitamento {p.AproveitamentoChapaPercentual}%",
+            Guid.TryParse(insumo.Id, out _) ? insumo.Id : null);
     }
 
     private static void AdicionarItem(List<LinhaCusto> linhas, List<string> avisos, InsumoPreco? insumo, decimal qtd, string rotulo, string? obs = null)
     {
         if (qtd <= 0) return;
         if (insumo is null) { avisos.Add($"Preço de {rotulo} não cadastrado: {qtd} item(ns) ficaram fora do custo."); return; }
-        linhas.Add(new LinhaCusto(insumo.Nome, insumo.Unidade, qtd, insumo.PrecoCusto, Arred(qtd * insumo.PrecoCusto), obs));
+        linhas.Add(new LinhaCusto(insumo.Nome, insumo.Unidade, qtd, insumo.PrecoCusto, Arred(qtd * insumo.PrecoCusto), obs, Guid.TryParse(insumo.Id, out _) ? insumo.Id : null));
     }
 
     private static void Somar(Dictionary<string, (InsumoPreco, decimal)> acc, InsumoPreco insumo, decimal area)

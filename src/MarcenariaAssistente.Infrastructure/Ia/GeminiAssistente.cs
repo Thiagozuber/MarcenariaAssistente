@@ -201,10 +201,26 @@ public sealed class GeminiAssistente(
         return await GerarAsync<LancamentoCaixaExtraido>(Prompts.LancamentoCaixa, partes, Schemas.LancamentoCaixa, ct);
     }
 
+    public async Task<string> AnalisarImagemGeralAsync(
+        byte[] arquivo, string mimeType, string? perguntaUsuario, IReadOnlyList<Insumo> catalogo, CancellationToken ct)
+    {
+        var sb = new StringBuilder("CATÁLOGO DA OFICINA (categoria | nome | preço):\n");
+        foreach (var i in catalogo.Take(60))
+            sb.Append(i.Categoria).Append(" | ").Append(i.Nome).Append(" | R$ ").Append(i.PrecoCusto.ToString("0.00")).Append('\n');
+        if (!string.IsNullOrWhiteSpace(perguntaUsuario))
+            sb.Append("\nMENSAGEM DO MARCENEIRO:\n").Append(perguntaUsuario);
+
+        var partes = new JsonArray { new JsonObject { ["text"] = sb.ToString() }, Inline(arquivo, mimeType) };
+        var resp = await GerarAsync<RespostaConsultaDto>(Prompts.AnaliseImagemGeral, partes, Schemas.RespostaConsultaErp, ct);
+        return resp.Resposta.Trim();
+    }
+
     public async Task<IaDiagnostico> DiagnosticarAsync(CancellationToken ct)
     {
         var o = opcoes.Value;
         GeminiModelos.Invalidar();
+        var groqTask = transcritorAudio.DiagnosticarAsync(ct);
+
         try
         {
             var modelos = await GeminiModelos.ObterAsync(http, o.ApiKey, o.Modelo, ct);
@@ -229,7 +245,8 @@ public sealed class GeminiAssistente(
                     if (resp.IsSuccessStatusCode)
                     {
                         GeminiModelos.MarcarOk(m);
-                        return new IaDiagnostico { GeminiOk = true, ModeloAtivo = m, ModelosFlash = [.. modelos], GroqConfigurado = transcritorAudio.Configurado, GroqOk = transcritorAudio.Configurado };
+                        var (groqOk, erroGroq) = await groqTask;
+                        return new IaDiagnostico { GeminiOk = true, ModeloAtivo = m, ModelosFlash = [.. modelos], GroqConfigurado = transcritorAudio.Configurado, GroqOk = groqOk, ErroGroq = erroGroq };
                     }
                     GeminiModelos.Penalizar(m, TimeSpan.FromHours(1));
                     ultimoErro = $"{m}: HTTP {(int)resp.StatusCode} {Resumo(await resp.Content.ReadAsStringAsync(ct))}";
@@ -240,11 +257,13 @@ public sealed class GeminiAssistente(
                     ultimoErro = $"{m}: {ex.Message}";
                 }
             }
-            return new IaDiagnostico { GeminiOk = false, ModelosFlash = [.. modelos], ErroGemini = ultimoErro, GroqConfigurado = transcritorAudio.Configurado, GroqOk = transcritorAudio.Configurado };
+            var (gOk, gErr) = await groqTask;
+            return new IaDiagnostico { GeminiOk = false, ModelosFlash = [.. modelos], ErroGemini = ultimoErro, GroqConfigurado = transcritorAudio.Configurado, GroqOk = gOk, ErroGroq = gErr };
         }
         catch (Exception ex)
         {
-            return new IaDiagnostico { GeminiOk = false, ErroGemini = ex.Message, GroqConfigurado = transcritorAudio.Configurado, GroqOk = transcritorAudio.Configurado };
+            var (gOk, gErr) = await groqTask;
+            return new IaDiagnostico { GeminiOk = false, ErroGemini = ex.Message, GroqConfigurado = transcritorAudio.Configurado, GroqOk = gOk, ErroGroq = gErr };
         }
     }
 

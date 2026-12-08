@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using MarcenariaAssistente.Application.Abstracoes;
@@ -18,6 +19,28 @@ public sealed class TenantContext
 public sealed class AuthService(IRepositorio repo, IConfiguration config, IHostEnvironment env, ILogger<AuthService> log)
 {
     private readonly IConfiguration _config = config;
+    private static readonly ConcurrentDictionary<Guid, (bool Ativo, DateTimeOffset ExpiraEm)> CacheStatusUsuario = new();
+
+    public async Task<bool> UsuarioEstaAtivoAsync(Guid usuarioId, CancellationToken ct)
+    {
+        var agora = DateTimeOffset.UtcNow;
+        if (CacheStatusUsuario.TryGetValue(usuarioId, out var cached) && cached.ExpiraEm > agora)
+            return cached.Ativo;
+
+        var usuario = await repo.ObterUsuarioPorIdAsync(usuarioId, ct);
+        var ativo = usuario is { Ativo: true };
+        CacheStatusUsuario[usuarioId] = (ativo, agora.AddSeconds(45));
+        return ativo;
+    }
+
+    public void InvalidarCacheUsuario(Guid usuarioId) =>
+        CacheStatusUsuario.TryRemove(usuarioId, out _);
+
+    public string GerarTokenCsrf()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(32);
+        return Convert.ToBase64String(bytes).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+    }
 
     private byte[] ObterChaveSecreta()
     {

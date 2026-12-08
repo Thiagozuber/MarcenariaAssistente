@@ -21,6 +21,8 @@ public interface IAssistenteIa
 
     Task<LancamentoCaixaExtraido> InterpretarLancamentoCaixaAsync(string texto, string contextoClientesOrcamentos, CancellationToken ct);
 
+    Task<string> AnalisarImagemGeralAsync(byte[] arquivo, string mimeType, string? perguntaUsuario, IReadOnlyList<Insumo> catalogo, CancellationToken ct);
+
     Task<IaDiagnostico> DiagnosticarAsync(CancellationToken ct);
 }
 
@@ -47,8 +49,11 @@ public interface IRepositorio
 
     Task<OrcamentoSalvo> SalvarOrcamentoAsync(Guid oficinaId, Guid? operadorId, string pedidoOriginal,
         PedidoInterpretado projeto, ResultadoOrcamento calculo, CancellationToken ct, Guid? clienteId = null);
+    Task<OrcamentoSalvo?> AtualizarOrcamentoRascunhoAsync(Guid oficinaId, Guid orcamentoId, string clienteNome, Guid? clienteId,
+        PedidoInterpretado projeto, ResultadoOrcamento calculo, CancellationToken ct);
     Task<OrcamentoSalvo?> ObterOrcamentoAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct);
     Task AtualizarStatusOrcamentoAsync(Guid oficinaId, Guid orcamentoId, string status, CancellationToken ct);
+    Task<ResultadoTransicaoStatus> TransicionarStatusOrcamentoAtomicoAsync(Guid oficinaId, Guid orcamentoId, string novoStatus, IReadOnlyList<ItemBaixaEstoque> itens, bool forcarSemSaldo, CancellationToken ct);
     Task<IReadOnlyList<OrcamentoSalvo>> ListarOrcamentosAsync(Guid oficinaId, int limite, CancellationToken ct);
 
     Task<IReadOnlyList<PadraoOficina>> ListarPadroesAsync(Guid oficinaId, CancellationToken ct);
@@ -76,6 +81,8 @@ public interface IRepositorio
     Task<IReadOnlyList<ConviteCadastro>> ListarConvitesAsync(Guid oficinaId, CancellationToken ct);
     Task<bool> ConsumirConviteAsync(Guid conviteId, Guid usuarioCriadoId, CancellationToken ct);
     Task<bool> RevogarConviteAsync(Guid oficinaId, Guid conviteId, CancellationToken ct);
+    Task<UsuarioSessao> CadastrarPorConviteAtomicoAsync(string codigo, string nome, string email, string senhaHash, string? nomeOficinaNova, CancellationToken ct);
+    Task<bool> ExisteSuperAdminAsync(CancellationToken ct);
 
     // ---------------- Chat & Conversas ----------------
     Task<ChatConversa> CriarConversaAsync(Guid oficinaId, Guid usuarioId, string titulo, CancellationToken ct);

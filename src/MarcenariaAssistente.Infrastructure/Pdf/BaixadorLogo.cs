@@ -20,6 +20,11 @@ public sealed class BaixadorLogo(HttpClient http, ILogger<BaixadorLogo> log) : I
             if (!resp.IsSuccessStatusCode || resp.Content.Headers.ContentLength > TamanhoMaximo) return null;
             var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
             if (bytes.Length > TamanhoMaximo) return null;
+            if (!EhImagemSuportada(bytes))
+            {
+                log.LogWarning("Logo ignorada por formato inválido (aceito: PNG, JPEG ou WebP): {Url}", url);
+                return null;
+            }
             if (Cache.Count > 20) Cache.Clear();
             return Cache[url] = bytes;
         }
@@ -28,5 +33,18 @@ public sealed class BaixadorLogo(HttpClient http, ILogger<BaixadorLogo> log) : I
             log.LogWarning(ex, "Falha ao baixar logo");
             return null;
         }
+    }
+
+    private static bool EhImagemSuportada(byte[] b)
+    {
+        if (b.Length < 12) return false;
+        // PNG: 89 50 4E 47
+        if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return true;
+        // JPEG: FF D8 FF
+        if (b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return true;
+        // WebP: RIFF....WEBP
+        if (b[0] == (byte)'R' && b[1] == (byte)'I' && b[2] == (byte)'F' && b[3] == (byte)'F' &&
+            b[8] == (byte)'W' && b[9] == (byte)'E' && b[10] == (byte)'B' && b[11] == (byte)'P') return true;
+        return false;
     }
 }

@@ -107,6 +107,9 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
 
     private static PedidoInterpretado GarantirDiasTrabalhoCoerentes(PedidoInterpretado pedido, Oficina oficina, List<string> avisos)
     {
+        if (!oficina.UsarDiasMaoDeObra)
+            return pedido with { DiasTrabalho = 0m };
+
         var diaria = oficina.ValorDiariaOficina > 0 ? oficina.ValorDiariaOficina : 400m;
         if (oficina.ValorDiariaOficina <= 0)
             avisos.Add($"Diária da oficina não configurada: aplicada diária padrão de {Formatacao.Moeda(diaria)}.");
@@ -143,18 +146,23 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
     /// </summary>
     public static FechamentoFinanceiroOrcamento CalcularFechamentoFinanceiro(OrcamentoSalvo o, Oficina? of)
     {
+        var usarMo = of?.UsarDiasMaoDeObra ?? true;
         var diaria = of is { ValorDiariaOficina: > 0 } ? of.ValorDiariaOficina : 400m;
         var taxasPct = of is { TaxasPercentual: >= 0 } ? of.TaxasPercentual : 5m;
 
-        var dias = o.Projeto?.DiasTrabalho > 0
-            ? o.Projeto.DiasTrabalho
-            : EstimarDiasModulos(o.Projeto?.Modulos);
+        var dias = !usarMo
+            ? 0m
+            : (o.Projeto?.DiasTrabalho > 0
+                ? o.Projeto.DiasTrabalho
+                : EstimarDiasModulos(o.Projeto?.Modulos));
 
         var custoMateriais = Math.Round(o.Calculo?.CustoMateriais ?? 0m, 2, MidpointRounding.AwayFromZero);
         var custoMaoDeObraSalvo = o.Calculo?.CustoMaoDeObra ?? 0m;
-        var custoMaoDeObra = custoMaoDeObraSalvo > 0
+        var custoMaoDeObra = !usarMo
             ? Math.Round(custoMaoDeObraSalvo, 2, MidpointRounding.AwayFromZero)
-            : Math.Round(dias * diaria, 2, MidpointRounding.AwayFromZero);
+            : (custoMaoDeObraSalvo > 0
+                ? Math.Round(custoMaoDeObraSalvo, 2, MidpointRounding.AwayFromZero)
+                : Math.Round(dias * diaria, 2, MidpointRounding.AwayFromZero));
 
         var custoTotal = custoMateriais + custoMaoDeObra;
         var valorTaxas = o.Calculo is { ValorTaxas: > 0 }
@@ -209,7 +217,7 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
             AreaExtraM2 = 0
         }).ToList();
 
-        var dias = Math.Max(1.0m, Math.Round(modulos.Count * 1.5m, 1));
+        var dias = of.UsarDiasMaoDeObra ? Math.Max(1.0m, Math.Round(modulos.Count * 1.5m, 1)) : 0m;
         var especificacoes = new List<string>
         {
             "Mobiliário fabricado conforme especificações do projeto arquitetônico",
@@ -245,7 +253,7 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
     {
         var existentes = (await repo.ListarInsumosAsync(oficinaId, ct)).ToDictionary(i => i.Id);
         var n = 0;
-        foreach (var item in itens)
+        foreach (var item in itens.Where(x => !string.IsNullOrWhiteSpace(x.Nome) && x.Quantidade > 0 && x.PrecoUnitario >= 0))
         {
             var id = await repo.UpsertInsumoAsync(oficinaId, item, fornecedor, origem, ct);
             if (item.Quantidade > 0)
@@ -278,7 +286,7 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
         return await repo.SalvarOrcamentoAsync(oficinaId, null, $"Variação {rotulo} do orçamento #{orc.Numero}", pedido, calculo, ct, orc.ClienteId);
     }
 
-    public async Task<(byte[] Pdf, OrcamentoSalvo Orcamento)?> GerarPdfClienteAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct)
+    public async Task<(byte[] Pdf, OrcamentoSalvo Orcamento)?> GerarPdfClienteAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct, bool marcarComoEnviado = true)
     {
         var orc = await repo.ObterOrcamentoAsync(oficinaId, orcamentoId, ct);
         if (orc is null || orc.Status == "cancelado") return null;
@@ -297,13 +305,73 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
             Itens = orc.Projeto.Modulos.Select(Formatacao.DescreverModulo).ToList(),
             Especificacoes = orc.Projeto.Especificacoes,
             PrazoEntregaDias = orc.Projeto.PrazoEntregaDias ?? of.PrazoPadraoDias,
-            CondicoesPagamento = of.CondicoesPagamento,
+            CondicoesPagamento = !string.IsNullOrWhiteSpace(orc.Projeto.CondicoesPagamento)
+                ? orc.Projeto.CondicoesPagamento.Trim()
+                : of.CondicoesPagamento,
             ValidadeDias = of.ValidadeOrcamentoDias,
             ValorTotal = orc.PrecoFinal,
         };
         var bytes = pdf.GerarOrcamentoCliente(doc);
-        if (orc.Status == "rascunho") await repo.AtualizarStatusOrcamentoAsync(oficinaId, orc.Id, "enviado", ct);
+        if (marcarComoEnviado && orc.Status == "rascunho")
+            await repo.AtualizarStatusOrcamentoAsync(oficinaId, orc.Id, "enviado", ct);
         return (bytes, orc);
+    }
+
+    public async Task<(OrcamentoSalvo Orcamento, List<string> Avisos)> AtualizarRascunhoAsync(
+        Guid oficinaId, Guid orcamentoId, string? clienteNome, string? ambiente, decimal? diasTrabalho,
+        int? prazoEntregaDias, string? condicoesPagamento, decimal? sinalPercentual, int? numeroParcelas,
+        bool recalcularComCatalogoAtual, CancellationToken ct)
+    {
+        var orc = await repo.ObterOrcamentoAsync(oficinaId, orcamentoId, ct)
+            ?? throw new KeyNotFoundException("Orçamento não encontrado.");
+        if (orc.Status != "rascunho")
+            throw new InvalidOperationException("Somente orçamentos em rascunho podem ser editados ou recalculados.");
+
+        var oficina = await repo.ObterOficinaAsync(oficinaId, ct);
+        var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
+
+        var pedidoBase = orc.Projeto;
+        if (recalcularComCatalogoAtual)
+        {
+            var idsValidos = catalogo.Select(c => c.Id.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            pedidoBase = pedidoBase with
+            {
+                FitaInsumoId = pedidoBase.FitaInsumoId is not null && idsValidos.Contains(pedidoBase.FitaInsumoId) ? pedidoBase.FitaInsumoId : null,
+                DobradicaInsumoId = pedidoBase.DobradicaInsumoId is not null && idsValidos.Contains(pedidoBase.DobradicaInsumoId) ? pedidoBase.DobradicaInsumoId : null,
+                CorredicaInsumoId = pedidoBase.CorredicaInsumoId is not null && idsValidos.Contains(pedidoBase.CorredicaInsumoId) ? pedidoBase.CorredicaInsumoId : null,
+                PuxadorInsumoId = pedidoBase.PuxadorInsumoId is not null && idsValidos.Contains(pedidoBase.PuxadorInsumoId) ? pedidoBase.PuxadorInsumoId : null,
+                Modulos = pedidoBase.Modulos.Select(m => m with
+                {
+                    ChapaInsumoId = m.ChapaInsumoId is not null && idsValidos.Contains(m.ChapaInsumoId) ? m.ChapaInsumoId : null,
+                    FundoInsumoId = m.FundoInsumoId is not null && idsValidos.Contains(m.FundoInsumoId) ? m.FundoInsumoId : null,
+                }).ToList()
+            };
+        }
+
+        var clienteFinal = !string.IsNullOrWhiteSpace(clienteNome) ? clienteNome.Trim() : orc.ClienteNome;
+        var pedidoAtualizado = pedidoBase with
+        {
+            Cliente = clienteFinal,
+            Ambiente = !string.IsNullOrWhiteSpace(ambiente) ? ambiente.Trim() : pedidoBase.Ambiente,
+            DiasTrabalho = diasTrabalho.HasValue ? Math.Max(0m, diasTrabalho.Value) : pedidoBase.DiasTrabalho,
+            PrazoEntregaDias = prazoEntregaDias.HasValue ? (prazoEntregaDias.Value > 0 ? prazoEntregaDias.Value : null) : pedidoBase.PrazoEntregaDias,
+            CondicoesPagamento = condicoesPagamento is not null ? (string.IsNullOrWhiteSpace(condicoesPagamento) ? null : condicoesPagamento.Trim()) : pedidoBase.CondicoesPagamento,
+            SinalPercentual = sinalPercentual.HasValue ? (sinalPercentual.Value > 0 ? Math.Clamp(sinalPercentual.Value, 0m, 100m) : null) : pedidoBase.SinalPercentual,
+            NumeroParcelas = numeroParcelas.HasValue ? (numeroParcelas.Value > 0 ? Math.Clamp(numeroParcelas.Value, 1, 24) : null) : pedidoBase.NumeroParcelas,
+        };
+
+        var avisos = new List<string>();
+        var pedidoAjustado = GarantirDiasTrabalhoCoerentes(pedidoAtualizado, oficina, avisos);
+        var projeto = MontarProjeto(pedidoAjustado, catalogo, avisos);
+        var calculo = MotorOrcamento.Calcular(projeto, oficina.Parametros());
+        VerificarDisponibilidadeEstoque(calculo, catalogo, avisos);
+
+        var clienteReg = await repo.ObterOuCriarClientePorNomeAsync(oficinaId, clienteFinal, ct);
+        var atualizado = await repo.AtualizarOrcamentoRascunhoAsync(
+            oficinaId, orcamentoId, clienteFinal, clienteReg?.Id ?? orc.ClienteId, pedidoAjustado, calculo, ct)
+            ?? throw new InvalidOperationException("Não foi possível atualizar o rascunho (verifique se o status ainda é rascunho).");
+
+        return (atualizado, avisos);
     }
 
     public async Task<(byte[] Pdf, OrcamentoSalvo Orcamento)?> GerarOrdemDeServicoPdfAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct)
@@ -315,74 +383,84 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
         return (bytes, orc);
     }
 
-    public async Task<(string NovoStatus, string? AvisoEstoque)> AlterarStatusAsync(Guid oficinaId, Guid orcamentoId, string novoStatus, CancellationToken ct)
+    public async Task<ResultadoTransicaoStatus> AlterarStatusAsync(Guid oficinaId, Guid orcamentoId, string novoStatus, CancellationToken ct, bool forcarSemSaldo = false)
     {
         var orc = await repo.ObterOrcamentoAsync(oficinaId, orcamentoId, ct);
         if (orc is null) throw new InvalidOperationException("Orçamento não encontrado.");
 
-        var statusAnterior = orc.Status;
-        await repo.AtualizarStatusOrcamentoAsync(oficinaId, orcamentoId, novoStatus, ct);
+        var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
+        var porId = catalogo.ToDictionary(i => i.Id);
+        var porNorm = catalogo.GroupBy(i => Normalizador.Normalizar(i.Nome)).ToDictionary(g => g.Key, g => g.First());
 
-        string? avisoEstoque = null;
-
-        // Se foi aprovado agora, realiza a baixa automática no estoque!
-        if (novoStatus == "aprovado" && statusAnterior != "aprovado" && statusAnterior != "em_producao" && statusAnterior != "pronto" && statusAnterior != "entregue")
+        var itensAgrupados = new Dictionary<Guid, decimal>();
+        var naoEncontrados = new List<string>();
+        foreach (var mat in orc.Calculo?.Materiais ?? [])
         {
-            var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
-            var itensAbaixoMinimo = new List<string>();
+            if (mat.Quantidade <= 0 || string.Equals(mat.Unidade, "vb", StringComparison.OrdinalIgnoreCase))
+                continue;
 
-            foreach (var mat in orc.Calculo.Materiais)
-            {
-                var insumo = catalogo.FirstOrDefault(i => i.Nome.Equals(mat.Item, StringComparison.OrdinalIgnoreCase));
-                if (insumo is not null)
-                {
-                    await repo.RegistrarMovimentacaoEstoqueAsync(oficinaId, insumo.Id, orcamentoId, "saida_projeto", mat.Quantidade, $"Baixa automática - Orçamento #{orc.Numero} ({orc.ClienteNome})", ct);
-                    
-                    var saldoRestante = insumo.QuantidadeEstoque - mat.Quantidade;
-                    if (saldoRestante <= insumo.EstoqueMinimo && insumo.EstoqueMinimo > 0)
-                    {
-                        itensAbaixoMinimo.Add($"{insumo.Nome} (restam {saldoRestante:0.##} {insumo.Unidade}, mínimo: {insumo.EstoqueMinimo})");
-                    }
-                }
-            }
+            Insumo? insumo = null;
+            if (!string.IsNullOrWhiteSpace(mat.InsumoId) && Guid.TryParse(mat.InsumoId, out var gid))
+                porId.TryGetValue(gid, out insumo);
+            if (insumo is null)
+                porNorm.TryGetValue(Normalizador.Normalizar(mat.Item), out insumo);
 
-            if (itensAbaixoMinimo.Count > 0)
-            {
-                avisoEstoque = "⚠️ Materiais abaixo do estoque mínimo após a baixa:\n" + string.Join("\n", itensAbaixoMinimo.Select(i => "• " + i));
-            }
-        }
-        // Se foi cancelado após ter sido aprovado, estorna os materiais
-        else if (novoStatus == "cancelado" && (statusAnterior == "aprovado" || statusAnterior == "em_producao"))
-        {
-            var catalogo = await repo.ListarInsumosAsync(oficinaId, ct);
-            foreach (var mat in orc.Calculo.Materiais)
-            {
-                var insumo = catalogo.FirstOrDefault(i => i.Nome.Equals(mat.Item, StringComparison.OrdinalIgnoreCase));
-                if (insumo is not null)
-                {
-                    await repo.RegistrarMovimentacaoEstoqueAsync(oficinaId, insumo.Id, orcamentoId, "estorno", mat.Quantidade, $"Estorno por cancelamento - Orçamento #{orc.Numero}", ct);
-                }
-            }
+            if (insumo is not null)
+                itensAgrupados[insumo.Id] = itensAgrupados.GetValueOrDefault(insumo.Id, 0m) + mat.Quantidade;
+            else if (!string.IsNullOrWhiteSpace(mat.Item) && !naoEncontrados.Contains(mat.Item, StringComparer.OrdinalIgnoreCase))
+                naoEncontrados.Add(mat.Item);
         }
 
-        return (novoStatus, avisoEstoque);
+        var itens = itensAgrupados.Select(kv => new ItemBaixaEstoque(kv.Key, kv.Value)).ToList();
+        var resultado = await repo.TransicionarStatusOrcamentoAtomicoAsync(oficinaId, orcamentoId, novoStatus, itens, forcarSemSaldo, ct);
+
+        if (resultado.Ok && naoEncontrados.Count > 0 && novoStatus is "aprovado" or "em_producao")
+        {
+            var avisoNaoCatalogados = itens.Count == 0
+                ? $"Nenhum item foi baixado do estoque porque os materiais do orçamento não estão cadastrados/vinculados no catálogo: {string.Join(", ", naoEncontrados)}."
+                : $"Os seguintes materiais não foram baixados do estoque por não estarem cadastrados/vinculados no catálogo: {string.Join(", ", naoEncontrados)}.";
+
+            var avisoFinal = string.IsNullOrWhiteSpace(resultado.Aviso)
+                ? avisoNaoCatalogados
+                : $"{resultado.Aviso} {avisoNaoCatalogados}";
+            return resultado with { Aviso = avisoFinal };
+        }
+
+        return resultado;
     }
+
+    private static readonly Dictionary<string, InsumoPreco> PadroesSugeridosSistema = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["chapa"] = new InsumoPreco("sugerido:chapa", "Chapa MDF 15mm (Padrão sugerido do sistema)", "chapa", 250.00m),
+        ["fundo"] = new InsumoPreco("sugerido:fundo", "Chapa Fundo MDF 6mm (Padrão sugerido do sistema)", "chapa", 110.00m),
+        ["fita"] = new InsumoPreco("sugerido:fita", "Fita de Borda (Padrão sugerido do sistema)", "metro", 1.80m),
+        ["dobradica"] = new InsumoPreco("sugerido:dobradica", "Dobradiça 35mm (Padrão sugerido do sistema)", "un", 8.50m),
+        ["corredica"] = new InsumoPreco("sugerido:corredica", "Corrediça Telescópica (Padrão sugerido do sistema)", "par", 32.00m),
+        ["puxador"] = new InsumoPreco("sugerido:puxador", "Puxador Padrão (Padrão sugerido do sistema)", "un", 18.00m),
+    };
 
     /// <summary>Converte a interpretação da IA em projeto calculável, validando os ids contra o catálogo real.</summary>
     public static Projeto MontarProjeto(PedidoInterpretado pedido, IReadOnlyList<Insumo> catalogo, List<string> avisos)
     {
         var porId = catalogo.ToDictionary(i => i.Id.ToString(), StringComparer.OrdinalIgnoreCase);
+        var categoriasAvisadas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         InsumoPreco? Resolver(string? id, string categoria, string rotulo)
         {
             if (id is not null && porId.TryGetValue(id, out var i) && i.Categoria == categoria) return i.ParaPreco();
             var fallback = catalogo.Where(x => x.Categoria == categoria).OrderByDescending(x => x.Padrao).FirstOrDefault();
-            if (fallback is null)
+            if (fallback is not null) return fallback.ParaPreco();
+
+            if (PadroesSugeridosSistema.TryGetValue(categoria, out var sugerido))
             {
-                avisos.Add($"⚠️ {rotulo} não encontrado no catálogo.");
-                return null;
+                if (categoriasAvisadas.Add(categoria))
+                    avisos.Add($"⚠️ {rotulo} não cadastrado no catálogo: aplicado valor de referência padrão sugerido do sistema ({Formatacao.Moeda(sugerido.PrecoCusto)}/{sugerido.Unidade}). Cadastre o item no Estoque para usar seu custo real e controlar compras/baixa.");
+                return sugerido;
             }
-            return fallback.ParaPreco();
+
+            if (categoriasAvisadas.Add(categoria))
+                avisos.Add($"⚠️ {rotulo} não encontrado no catálogo.");
+            return null;
         }
 
         var modulos = pedido.Modulos.Select(m => new Modulo
@@ -397,9 +475,9 @@ public sealed class OrcamentoService(IRepositorio repo, IAssistenteIa ia, IGerad
             Prateleiras = m.Prateleiras,
             TemFundo = m.TemFundo,
             AreaExtraM2 = m.AreaExtraM2,
-            Chapa = Resolver(m.ChapaInsumoId, "chapa", "Chapa do módulo " + m.Descricao)
-                    ?? new InsumoPreco("0", "Chapa MDF (Padrão sugerido)", "chapa", 250.00m), // Sugestão para não travar
-            ChapaFundo = Resolver(m.FundoInsumoId, "fundo", "Fundo do módulo " + m.Descricao),
+            Chapa = Resolver(m.ChapaInsumoId, "chapa", "Chapa MDF")
+                    ?? PadroesSugeridosSistema["chapa"],
+            ChapaFundo = m.TemFundo ? Resolver(m.FundoInsumoId, "fundo", "Chapa de Fundo") : null,
         }).ToList();
 
         var avulsos = pedido.ItensAvulsos
@@ -669,9 +747,14 @@ public sealed class ConversaService(IRepositorio repo, IAssistenteIa ia, Orcamen
                 if (partesSub.Length == 4 && Guid.TryParse(partesSub[3], out var orcId))
                 {
                     var novoStatus = partesSub[2];
-                    var (st, aviso) = await orcamentos.AlterarStatusAsync(op.OficinaId, orcId, novoStatus, ct);
-                    var msgRetorno = $"✅ <b>Selecionado: {st.ToUpper()}</b>\nStatus do orçamento atualizado para <b>{st.ToUpper()}</b>.";
-                    if (!string.IsNullOrWhiteSpace(aviso)) msgRetorno += $"\n\n{aviso}";
+                    var res = await orcamentos.AlterarStatusAsync(op.OficinaId, orcId, novoStatus, ct, forcarSemSaldo: false);
+                    if (!res.Ok && res.Codigo == "SALDO_INSUFICIENTE")
+                    {
+                        var listaFalt = string.Join("\n", res.Faltantes.Select(f => $"• {Formatacao.H(f.Nome)}: tem {Formatacao.Num(f.SaldoAtual)} {f.Unidade}, precisa {Formatacao.Num(f.Necessario)}"));
+                        return [RespostaSaida.Texto($"⚠️ <b>Saldo insuficiente para aprovar este orçamento:</b>\n\n{listaFalt}\n\nReponha o estoque ou confirme pela tela Web se desejar aprovar mesmo assim.")];
+                    }
+                    var msgRetorno = $"✅ <b>Selecionado: {res.Status.ToUpper()}</b>\nStatus do orçamento atualizado para <b>{res.Status.ToUpper()}</b>.";
+                    if (!string.IsNullOrWhiteSpace(res.Aviso)) msgRetorno += $"\n\n{Formatacao.H(res.Aviso)}";
                     return [RespostaSaida.Texto(msgRetorno)];
                 }
                 return [RespostaSaida.Texto("Ação de status inválida.")];

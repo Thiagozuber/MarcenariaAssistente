@@ -222,13 +222,49 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
         return r[0];
     }
 
-    private const string SelectOrcamento = "id,oficina_id,cliente_id,numero,cliente_nome,projeto,calculo,preco_final,status,criado_em";
+    private const string SelectOrcamento = "id,oficina_id,cliente_id,numero,cliente_nome,projeto,calculo,preco_final,status,estoque_baixado,criado_em";
+
+    public async Task<OrcamentoSalvo?> AtualizarOrcamentoRascunhoAsync(
+        Guid oficinaId, Guid orcamentoId, string clienteNome, Guid? clienteId,
+        PedidoInterpretado projeto, ResultadoOrcamento calculo, CancellationToken ct)
+    {
+        var r = await EnviarRetornandoAsync<List<OrcamentoSalvo>>(
+            HttpMethod.Patch,
+            $"orcamentos?id=eq.{orcamentoId}&oficina_id=eq.{oficinaId}&status=eq.rascunho&select={SelectOrcamento}",
+            new
+            {
+                cliente_nome = string.IsNullOrWhiteSpace(clienteNome) ? "Cliente" : clienteNome.Trim(),
+                cliente_id = clienteId,
+                projeto,
+                calculo,
+                custo_total = calculo.CustoTotal,
+                preco_final = calculo.PrecoFinal,
+            },
+            ct);
+        return r.FirstOrDefault();
+    }
 
     public async Task<OrcamentoSalvo?> ObterOrcamentoAsync(Guid oficinaId, Guid orcamentoId, CancellationToken ct) =>
         (await GetAsync<List<OrcamentoSalvo>>($"orcamentos?select={SelectOrcamento}&id=eq.{orcamentoId}&oficina_id=eq.{oficinaId}", ct)).FirstOrDefault();
 
     public async Task AtualizarStatusOrcamentoAsync(Guid oficinaId, Guid orcamentoId, string status, CancellationToken ct) =>
         (await EnviarAsync(HttpMethod.Patch, $"orcamentos?id=eq.{orcamentoId}&oficina_id=eq.{oficinaId}", new { status }, ct)).Dispose();
+
+    public async Task<ResultadoTransicaoStatus> TransicionarStatusOrcamentoAtomicoAsync(
+        Guid oficinaId, Guid orcamentoId, string novoStatus, IReadOnlyList<ItemBaixaEstoque> itens, bool forcarSemSaldo, CancellationToken ct)
+    {
+        var corpo = new Dictionary<string, object?>
+        {
+            ["p_oficina_id"] = oficinaId,
+            ["p_orcamento_id"] = orcamentoId,
+            ["p_novo_status"] = novoStatus,
+            ["p_itens"] = itens.Select(i => new { insumo_id = i.InsumoId, quantidade = i.Quantidade }).ToList(),
+            ["p_forcar_sem_saldo"] = forcarSemSaldo
+        };
+
+        using var resp = await EnviarAsync(HttpMethod.Post, "rpc/fn_transicionar_status_orcamento", corpo, ct);
+        return (await resp.Content.ReadFromJsonAsync<ResultadoTransicaoStatus>(Json, ct))!;
+    }
 
     public async Task<IReadOnlyList<OrcamentoSalvo>> ListarOrcamentosAsync(Guid oficinaId, int limite, CancellationToken ct) =>
         await GetAsync<List<OrcamentoSalvo>>($"orcamentos?select={SelectOrcamento}&oficina_id=eq.{oficinaId}&order=criado_em.desc&limit={Math.Clamp(limite, 1, 100)}", ct);
@@ -565,6 +601,55 @@ public sealed class SupabaseRepositorio(HttpClient http) : IRepositorio
             $"convites?id=eq.{conviteId}&oficina_id=eq.{oficinaId}&status=eq.pendente&select=id",
             new { status = "revogado" },
             ct);
+        return r.Count > 0;
+    }
+
+    public async Task<UsuarioSessao> CadastrarPorConviteAtomicoAsync(
+        string codigo, string nome, string email, string senhaHash, string? nomeOficinaNova, CancellationToken ct)
+    {
+        var corpo = new Dictionary<string, object?>
+        {
+            ["p_codigo"] = codigo.Trim().ToUpperInvariant(),
+            ["p_nome"] = nome.Trim(),
+            ["p_email"] = email.Trim().ToLowerInvariant(),
+            ["p_senha_hash"] = senhaHash,
+            ["p_nome_oficina_nova"] = string.IsNullOrWhiteSpace(nomeOficinaNova) ? null : nomeOficinaNova.Trim()
+        };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, "rpc/fn_cadastrar_por_convite")
+        {
+            Content = JsonContent.Create(corpo, options: Json)
+        };
+        using var resp = await http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            var errBruto = await resp.Content.ReadAsStringAsync(ct);
+            string? code = null;
+            string? msg = null;
+            try
+            {
+                using var doc = JsonDocument.Parse(errBruto);
+                if (doc.RootElement.TryGetProperty("code", out var cEl)) code = cEl.GetString();
+                if (doc.RootElement.TryGetProperty("message", out var mEl)) msg = mEl.GetString();
+            }
+            catch { }
+
+            var statusHttp = code switch
+            {
+                "P0404" => 404,
+                "P0409" => 409,
+                "P0400" => 400,
+                _ => (int)resp.StatusCode is >= 400 and < 500 ? (int)resp.StatusCode : 400
+            };
+            throw new ChatOperacaoException(statusHttp, code ?? "ERRO_CADASTRO_CONVITE", msg ?? "Não foi possível concluir o cadastro com este convite.");
+        }
+
+        return (await resp.Content.ReadFromJsonAsync<UsuarioSessao>(Json, ct))!;
+    }
+
+    public async Task<bool> ExisteSuperAdminAsync(CancellationToken ct)
+    {
+        var r = await GetAsync<List<IdRow>>("usuarios?select=id&papel=in.(super_admin,admin_master)&limit=1", ct);
         return r.Count > 0;
     }
 

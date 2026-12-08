@@ -15,6 +15,18 @@ public static class Formatacao
     public static string Num(decimal v) => v.ToString("0.##", PtBr);
     public static string H(string? s) => WebUtility.HtmlEncode(s ?? "");
 
+    private static string RotuloStatus(string? status) => status switch
+    {
+        "rascunho" => "Rascunho",
+        "enviado" => "Enviado",
+        "aprovado" => "Aprovado",
+        "em_producao" => "Em Produção",
+        "pronto" => "Pronto",
+        "entregue" => "Entregue",
+        "cancelado" => "Cancelado",
+        _ => "Orçamento"
+    };
+
     public static string DescreverModulo(ModuloInterpretado m)
     {
         var sb = new StringBuilder();
@@ -34,7 +46,7 @@ public static class Formatacao
         var fin = OrcamentoService.CalcularFechamentoFinanceiro(o, of);
         var c = o.Calculo;
         var sb = new StringBuilder();
-        sb.AppendLine($"🧾 <b>Rascunho #{o.Numero}</b> - {H(o.ClienteNome)}");
+        sb.AppendLine($"🧾 <b>{RotuloStatus(o.Status)} #{o.Numero}</b> - {H(o.ClienteNome)}");
         sb.AppendLine($"<i>{H(o.Projeto.Ambiente)}</i>");
         foreach (var m in o.Projeto.Modulos) sb.AppendLine($"• {H(DescreverModulo(m))}");
         sb.AppendLine();
@@ -42,7 +54,10 @@ public static class Formatacao
         foreach (var l in c.Materiais)
             sb.AppendLine($"• {H(l.Item)}: {Num(l.Quantidade)} {H(l.Unidade)} x {Moeda(l.PrecoUnitario)} = <b>{Moeda(l.Total)}</b>");
         sb.AppendLine($"Materiais: <b>{Moeda(fin.CustoMateriais)}</b>  ({Num(c.AreaMdfM2)} m² MDF, {Num(c.MetrosFita)} m fita)");
-        sb.AppendLine($"Mão de obra: {Num(fin.DiasTrabalho)} dia(s) x {Moeda(fin.DiariaAplicada)} = <b>{Moeda(fin.CustoMaoDeObra)}</b>");
+        if (!of.UsarDiasMaoDeObra && fin.CustoMaoDeObra == 0)
+            sb.AppendLine($"Mão de obra: desativada nas configurações (<b>{Moeda(0m)}</b>)");
+        else
+            sb.AppendLine($"Mão de obra: {Num(fin.DiasTrabalho)} dia(s) x {Moeda(fin.DiariaAplicada)} = <b>{Moeda(fin.CustoMaoDeObra)}</b>");
         sb.AppendLine($"Custo total (material + mão de obra): <b>{Moeda(fin.CustoTotal)}</b>");
         sb.AppendLine($"Lucro líquido (margem efetiva): <b>{Moeda(fin.LucroLiquido)}</b>");
         sb.AppendLine($"Taxas ({Num(fin.TaxasPercentual)}% maquininha/imposto): <b>{Moeda(fin.ValorTaxas)}</b>");
@@ -74,7 +89,10 @@ public static class Formatacao
         foreach (var l in c.Materiais)
             sb.AppendLine($"• {l.Item}: {Num(l.Quantidade)} {l.Unidade} × {Moeda(l.PrecoUnitario)} = {Moeda(l.Total)}");
         sb.AppendLine($"Materiais: {Moeda(c.CustoMateriais)} ({Num(c.AreaMdfM2)} m² MDF | {Num(c.MetrosFita)} m fita)");
-        sb.AppendLine($"Mão de obra: {Num(dias)} dia(s) × {Moeda(diaria)} = {Moeda(c.CustoMaoDeObra)}");
+        if (!of.UsarDiasMaoDeObra && c.CustoMaoDeObra == 0)
+            sb.AppendLine($"Mão de obra: desativada nas configurações ({Moeda(0m)})");
+        else
+            sb.AppendLine($"Mão de obra: {Num(dias)} dia(s) × {Moeda(diaria)} = {Moeda(c.CustoMaoDeObra)}");
         sb.AppendLine($"Custo total (material + mão de obra): {Moeda(c.CustoTotal)}");
         sb.AppendLine($"Lucro líquido (margem efetiva): {Moeda(c.ValorMargem)}");
         sb.AppendLine($"Taxas ({Num(taxasPct)}%): {Moeda(c.ValorTaxas)}");

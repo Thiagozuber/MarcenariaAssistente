@@ -310,8 +310,16 @@ async function enviarAssistente() {
 
     try {
         const res = await fetch('/api/web/assistente', { method: 'POST', body: form });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         loadingDiv.remove();
+
+        if (!res.ok) {
+            const msgErro = data.mensagem || data.erro || `Não foi possível processar sua solicitação (HTTP ${res.status}).`;
+            showToast(msgErro, 'error');
+            await registrarMensagemNoBanco('assistant', msgErro, null, `<span style="color:var(--danger);">${escapeHtml(msgErro)}</span>`);
+            renderizarMensagensConversa();
+            return;
+        }
 
         let respConteudo = '';
         let respHtml = null;
@@ -416,7 +424,7 @@ async function enviarAssistente() {
                 <td><input type="number" class="nf-preco" step="0.01" min="0" value="${Number(it.precoUnitario || 0).toFixed(2)}" style="margin:0; padding:5px; font-size:12px; width:86px;"></td>
                 <td><button type="button" class="btn-danger-outline btn-sm" onclick="this.closest('tr').remove()">✕</button></td>
             </tr>`).join('');
-            respHtml = `<div id="${revId}">
+            respHtml = `<div id="${revId}" data-nf-id="${escapeHtml(data.notaFiscalId || '')}">
                 <div style="font-size:14.5px; font-weight:700; color:var(--primary); margin-bottom:6px;">${escapeHtml(data.mensagem)}</div>
                 <input type="text" class="nf-fornecedor" value="${escapeHtml(data.fornecedor || 'Fornecedor')}" style="max-width:260px; margin-bottom:8px; padding:5px 9px; font-size:12.5px;">
                 <div style="overflow-x:auto; margin-bottom:10px;"><table style="font-size:12px;"><thead><tr><th>Insumo</th><th>Cat.</th><th>Qtd</th><th>Unid.</th><th>Unit.</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
@@ -557,6 +565,7 @@ function descartarCaixaPrevia(cxId) {
 async function confirmarNotaFiscalRevisada(revId) {
     const box = document.getElementById(revId);
     if (!box) return;
+    const notaFiscalId = box.getAttribute('data-nf-id') || null;
     const fornecedor = box.querySelector('.nf-fornecedor')?.value.trim() || 'Fornecedor';
     const itens = [];
     box.querySelectorAll('tbody tr').forEach(tr => {
@@ -571,7 +580,7 @@ async function confirmarNotaFiscalRevisada(revId) {
     const actions = box.querySelector('.nf-actions');
     if (actions) actions.innerHTML = '<i>⏳ Salvando preços e dando entrada...</i>';
     const res = await fetch('/api/web/nota-fiscal/confirmar', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fornecedor, itens })
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notaFiscalId, fornecedor, itens })
     });
     const d = await res.json();
     if (res.ok) {
@@ -581,8 +590,12 @@ async function confirmarNotaFiscalRevisada(revId) {
     } else showToast(d.erro || 'Erro ao salvar nota.', 'error');
 }
 
-function descartarNotaFiscalRevisada(revId) {
+async function descartarNotaFiscalRevisada(revId) {
     const box = document.getElementById(revId);
+    const notaFiscalId = box?.getAttribute('data-nf-id');
+    if (notaFiscalId) {
+        fetch(`/api/web/nota-fiscal/${notaFiscalId}/descartar`, { method: 'POST' }).catch(() => {});
+    }
     if (box?.querySelector('.nf-actions')) box.querySelector('.nf-actions').innerHTML = '<span class="badge-danger">❌ Nota descartada.</span>';
 }
 

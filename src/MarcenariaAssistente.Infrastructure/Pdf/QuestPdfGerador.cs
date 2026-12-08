@@ -12,11 +12,12 @@ public sealed class QuestPdfGerador : IGeradorPdf
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
     private const string CorPadrao = "#1976D2";
+    private const string FontePadrao = "Lato";
 
     static QuestPdfGerador()
     {
         QuestPDF.Settings.License = LicenseType.Community;
-        QuestPDF.Settings.CheckIfAllTextGlyphsAreAvailable = false;
+        QuestPDF.Settings.ThrowOnMissingTextGlyphs = false;
     }
 
     private static string CorValida(string? cor) =>
@@ -29,7 +30,7 @@ public sealed class QuestPdfGerador : IGeradorPdf
         {
             page.Size(PageSizes.A4);
             page.Margin(36);
-            page.DefaultTextStyle(t => t.FontSize(10.5f).FontColor(Colors.Grey.Darken4));
+            page.DefaultTextStyle(t => t.FontFamily(FontePadrao).FontSize(10.5f).FontColor(Colors.Grey.Darken4));
 
             page.Header().PaddingBottom(12).BorderBottom(2).BorderColor(cor).Row(row =>
             {
@@ -95,7 +96,7 @@ public sealed class QuestPdfGerador : IGeradorPdf
         {
             page.Size(PageSizes.A4);
             page.Margin(30);
-            page.DefaultTextStyle(t => t.FontSize(9.5f).FontColor(Colors.Grey.Darken4));
+            page.DefaultTextStyle(t => t.FontFamily(FontePadrao).FontSize(9.5f).FontColor(Colors.Grey.Darken4));
 
             page.Header().PaddingBottom(10).BorderBottom(2).BorderColor(CorDestaque).Row(row =>
             {

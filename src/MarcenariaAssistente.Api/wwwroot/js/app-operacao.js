@@ -1,5 +1,15 @@
 // ================= VISÃO GERAL, ORÇAMENTOS, ESTOQUE, CLIENTES, CAIXA & CONFIG =================
 
+function contarAlertasEstoque(lista) {
+    return (lista || []).filter(i => {
+        const controlar = i.controlarEstoque !== false && i.controlar_estoque !== false;
+        if (!controlar) return false;
+        const est = Number(i.quantidadeEstoque ?? 0);
+        const min = Number(i.estoqueMinimo ?? 0);
+        return est <= 0 || est <= min;
+    }).length;
+}
+
 function renderizarVisaoGeral() {
     const nome = (usuarioLogadoAtual?.nome || 'Marceneiro').split(' ')[0];
     const hora = new Date().getHours();
@@ -14,25 +24,20 @@ function renderizarVisaoGeral() {
 
     const valorEsteira = ativos.reduce((acc, o) => acc + Number(o.precoFinal || 0), 0);
     const lucroEsteira = ativos.reduce((acc, o) => acc + Number(o.valorMargem || 0), 0);
-    const alertasEstoque = insumosCarregados.filter(i => {
-        const controlar = i.controlarEstoque !== false && i.controlar_estoque !== false;
-        if (!controlar) return false;
-        const est = Number(i.quantidadeEstoque ?? 0);
-        const min = Number(i.estoqueMinimo ?? 0);
-        return est <= 0 || est <= min;
-    }).length;
+    const alertasEstoque = contarAlertasEstoque(insumosCarregados);
 
     const kpiAtivos = document.getElementById('visaoKpiAtivos');
     const kpiValor = document.getElementById('visaoKpiValor');
     const kpiLucro = document.getElementById('visaoKpiLucro');
     const kpiAlertas = document.getElementById('visaoKpiAlertas');
     if (kpiAtivos) kpiAtivos.innerText = ativos.length;
-    if (kpiValor) kpiValor.innerText = 'R$ ' + valorEsteira.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
-    if (kpiLucro) kpiLucro.innerText = 'R$ ' + lucroEsteira.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+    if (kpiValor) kpiValor.innerText = formatarMoeda(valorEsteira);
+    if (kpiLucro) kpiLucro.innerText = formatarMoeda(lucroEsteira);
     if (kpiAlertas) kpiAlertas.innerText = `${alertasEstoque} ite${alertasEstoque === 1 ? 'm' : 'ns'}`;
 
     const tbody = document.querySelector('#tabelaVisaoRecentes tbody');
     if (!tbody) return;
+    atualizarOnboardingCard();
     const recentes = orcamentosCarregados.slice(0, 6);
     if (recentes.length === 0) {
         tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:18px;">Nenhum orçamento ainda. Clique em "🎙️ Novo por Áudio" para começar!</td></tr>';
@@ -43,7 +48,7 @@ function renderizarVisaoGeral() {
         <tr>
             <td><b>#${o.numero}</b> · ${escapeHtml(o.ambiente || 'Móveis')}</td>
             <td>${escapeHtml(o.clienteNome)}</td>
-            <td><b>R$ ${Number(o.precoFinal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</b></td>
+            <td><b>${formatarMoeda(o.precoFinal)}</b></td>
             <td><span class="badge-primary">${rotulo[o.status] || o.status}</span></td>
             <td style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button class="btn-sm btn-outline" onclick="abrirModalCustos('${o.id}')">Abrir</button>
@@ -60,8 +65,8 @@ async function carregarDashboard() {
         if (res.ok) {
             const d = await res.json();
             document.getElementById('dashTotalOrcamentos').innerText = d.totalOrcamentos ?? 0;
-            document.getElementById('dashFaturamento').innerText = 'R$ ' + Number(d.faturamentoEstimado ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
-            document.getElementById('dashLucro').innerText = 'R$ ' + Number(d.lucroEstimado ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+            document.getElementById('dashFaturamento').innerText = formatarMoeda(d.faturamentoEstimado);
+            document.getElementById('dashLucro').innerText = formatarMoeda(d.lucroEstimado);
         }
         const resOrcs = await fetch('/api/web/orcamentos');
         const orcs = resOrcs.ok ? await resOrcs.json() : [];
@@ -101,7 +106,7 @@ function renderizarTabelaOrcamentos() {
             <td><b>#${o.numero}</b></td>
             <td><b>${escapeHtml(o.clienteNome)}</b><br><span style="font-size:11px; color:var(--text-muted);">${escapeHtml(o.ambiente || '')}</span></td>
             <td style="white-space:nowrap;">${dt}</td>
-            <td><b>R$ ${Number(o.precoFinal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</b><br><span style="font-size:11px; color:var(--success);">Lucro: R$ ${Number(o.valorMargem || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span></td>
+            <td><b>${formatarMoeda(o.precoFinal)}</b><br><span style="font-size:11px; color:var(--success);">Lucro: ${formatarMoeda(o.valorMargem)}</span></td>
             <td><span class="${badgeClass}">${rotuloStatus[o.status] || (o.status || '').toUpperCase()}</span></td>
             <td style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button class="btn-sm" style="background:var(--success);" onclick="abrirPreviewPdf('${o.id}', 'cliente')">📄 PDF</button>
@@ -113,29 +118,54 @@ function renderizarTabelaOrcamentos() {
     });
 }
 
-function abrirPreviewPdf(orcId, tipo = 'cliente') {
+let pdfPreviewBlobUrl = null;
+
+function revogarPreviewPdfBlob() {
+    if (pdfPreviewBlobUrl) {
+        URL.revokeObjectURL(pdfPreviewBlobUrl);
+        pdfPreviewBlobUrl = null;
+    }
+}
+
+async function abrirPreviewPdf(orcId, tipo = 'cliente') {
     const o = orcamentosCarregados.find(x => x.id === orcId);
     const ehOs = tipo === 'os';
     const urlInline = ehOs ? `/api/web/orcamentos/${orcId}/ordem-servico?inline=true` : `/api/web/pdf/${orcId}?inline=true`;
     const urlDownload = ehOs ? `/api/web/orcamentos/${orcId}/ordem-servico` : `/api/web/pdf/${orcId}`;
 
-    document.getElementById('modalPreviewPdfTitulo').innerText = ehOs
-        ? `🔨 Prévia da Ficha de Corte / OS ${o ? '#' + o.numero : ''}`
-        : `📄 Prévia do Orçamento ${o ? '#' + o.numero + ' — ' + o.clienteNome : ''}`;
-    document.getElementById('iframePreviewPdf').src = urlInline;
-    document.getElementById('btnDownloadPdfDireto').href = urlDownload;
-    const btnWpp = document.getElementById('btnPdfEnviarWhatsApp');
-    if (btnWpp) {
-        btnWpp.style.display = ehOs ? 'none' : 'inline-flex';
-        btnWpp.onclick = () => enviarWhatsAppCliente(orcId);
+    try {
+        const res = await fetch(urlInline);
+        if (!res.ok) {
+            const d = await res.json().catch(() => ({}));
+            showToast(d.erro || 'Não foi possível carregar a prévia do PDF.', 'error');
+            return;
+        }
+        const blob = await res.blob();
+        revogarPreviewPdfBlob();
+        pdfPreviewBlobUrl = URL.createObjectURL(blob);
+
+        document.getElementById('modalPreviewPdfTitulo').innerText = ehOs
+            ? `🔨 Prévia da Ficha de Corte / OS ${o ? '#' + o.numero : ''}`
+            : `📄 Prévia do Orçamento ${o ? '#' + o.numero + ' — ' + o.clienteNome : ''}`;
+        document.getElementById('iframePreviewPdf').src = pdfPreviewBlobUrl;
+        document.getElementById('btnDownloadPdfDireto').href = urlDownload;
+        const btnWpp = document.getElementById('btnPdfEnviarWhatsApp');
+        if (btnWpp) {
+            btnWpp.style.display = ehOs ? 'none' : 'inline-flex';
+            btnWpp.onclick = () => enviarWhatsAppCliente(orcId);
+        }
+        abrirModal('modalPreviewPdf');
+    } catch (e) {
+        console.error('Erro ao abrir prévia PDF:', e);
+        showToast('Erro de rede ao carregar a prévia do PDF.', 'error');
     }
-    abrirModal('modalPreviewPdf');
 }
 
 function fecharPreviewPdf() {
     fecharModal('modalPreviewPdf');
     const iframe = document.getElementById('iframePreviewPdf');
     if (iframe) iframe.src = 'about:blank';
+    revogarPreviewPdfBlob();
 }
 
 function abrirModalCustos(id) {
@@ -143,7 +173,7 @@ function abrirModalCustos(id) {
     if (!o) return;
     document.getElementById('modalCustosTitulo').innerText = `🧾 Orçamento #${o.numero} — ${o.clienteNome}`;
     const matsRows = (o.materiais || []).map(m => `
-        <tr><td>${escapeHtml(m.item)}</td><td>${Number(m.quantidade).toFixed(2)} ${escapeHtml(m.unidade)}</td><td>R$ ${Number(m.precoUnitario).toFixed(2)}</td><td><b>R$ ${Number(m.total).toFixed(2)}</b></td></tr>
+        <tr><td>${escapeHtml(m.item)}</td><td>${Number(m.quantidade).toFixed(2)} ${escapeHtml(m.unidade)}</td><td>${formatarMoeda(m.precoUnitario)}</td><td><b>${formatarMoeda(m.total)}</b></td></tr>
     `).join('');
 
     document.getElementById('modalCustosBody').innerHTML = `
@@ -160,19 +190,40 @@ function abrirModalCustos(id) {
             </select>
         </div>
         <div class="stats-grid" style="margin-bottom:14px;">
-            <div class="stat-card" style="padding:12px;"><div class="stat-label">Materiais</div><div class="stat-value" style="font-size:16px;">R$ ${Number(o.custoMateriais).toLocaleString('pt-BR',{minimumFractionDigits:2})}</div></div>
-            <div class="stat-card" style="padding:12px;"><div class="stat-label">Mão de Obra</div><div class="stat-value" style="font-size:16px;">R$ ${Number(o.custoMaoDeObra).toLocaleString('pt-BR',{minimumFractionDigits:2})}</div></div>
-            <div class="stat-card" style="padding:12px;"><div class="stat-label">Lucro Líquido</div><div class="stat-value" style="font-size:16px; color:var(--success);">R$ ${Number(o.valorMargem).toLocaleString('pt-BR',{minimumFractionDigits:2})}</div></div>
-            <div class="stat-card" style="padding:12px;"><div class="stat-label">Preço Cliente</div><div class="stat-value" style="font-size:16px;">R$ ${Number(o.precoFinal).toLocaleString('pt-BR',{minimumFractionDigits:2})}</div></div>
+            <div class="stat-card" style="padding:12px;"><div class="stat-label">Materiais</div><div class="stat-value" style="font-size:16px;">${formatarMoeda(o.custoMateriais)}</div></div>
+            <div class="stat-card" style="padding:12px;"><div class="stat-label">Mão de Obra</div><div class="stat-value" style="font-size:16px;">${formatarMoeda(o.custoMaoDeObra)}</div></div>
+            <div class="stat-card" style="padding:12px;"><div class="stat-label">Lucro Líquido</div><div class="stat-value" style="font-size:16px; color:var(--success);">${formatarMoeda(o.valorMargem)}</div></div>
+            <div class="stat-card" style="padding:12px;"><div class="stat-label">Preço Cliente</div><div class="stat-value" style="font-size:16px;">${formatarMoeda(o.precoFinal)}</div></div>
         </div>
         <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">
-            <b>Custo Total:</b> R$ ${Number(o.custoTotal).toFixed(2)} | <b>Taxas:</b> R$ ${Number(o.valorTaxas).toFixed(2)} | <b>Área MDF:</b> ${Number(o.areaMdfM2).toFixed(2)} m² | <b>Fita:</b> ${Number(o.metrosFita).toFixed(2)} m
+            <b>Custo Total:</b> ${formatarMoeda(o.custoTotal)} | <b>Taxas:</b> ${formatarMoeda(o.valorTaxas)} | <b>Área MDF:</b> ${Number(o.areaMdfM2).toFixed(2)} m² | <b>Fita:</b> ${Number(o.metrosFita).toFixed(2)} m
         </p>
         <div style="overflow-x:auto; margin-bottom:12px;">
             <table><thead><tr><th>Material / Ferragem</th><th>Qtd</th><th>Unit.</th><th>Total</th></tr></thead>
             <tbody>${matsRows || '<tr><td colspan="4">Sem detalhamento</td></tr>'}</tbody></table>
         </div>
         <div class="pre-wrap-box" style="margin-bottom:0; max-height:160px; overflow-y:auto;">${escapeHtml(o.resumoInterno || '')}</div>
+        ${o.status === 'rascunho' ? `
+        <details style="margin-top:12px; border:1px solid var(--border); border-radius:10px; padding:10px 12px; background:var(--box-bg);">
+            <summary style="cursor:pointer; font-weight:700; font-size:13px; color:var(--primary);">✏️ Editar & Recalcular Rascunho</summary>
+            <div style="margin-top:10px;">
+                <div class="form-row-2">
+                    <div><label class="field-label">Cliente:</label><input type="text" id="editOrcCliente" value="${escapeHtml(o.clienteNome || '')}"></div>
+                    <div><label class="field-label">Ambiente / Título:</label><input type="text" id="editOrcAmbiente" value="${escapeHtml(o.ambiente || '')}"></div>
+                </div>
+                <div class="form-row-2">
+                    <div><label class="field-label">Prazo entrega (dias):</label><input type="number" id="editOrcPrazo" min="1" max="365" value="${o.prazoEntregaDias ?? ''}"></div>
+                    <div><label class="field-label">Dias mão de obra:</label><input type="number" id="editOrcDias" min="0" step="0.5" value="${o.diasTrabalho ?? 0}"></div>
+                </div>
+                <label class="field-label">Condições de pagamento do orçamento:</label>
+                <input type="text" id="editOrcPagamento" value="${escapeHtml(o.condicoesPagamentoPropria || '')}" placeholder="${escapeHtml(o.condicoesPagamento || 'Usar padrão da oficina')}">
+                <div class="form-row-2">
+                    <div><label class="field-label">Sinal sugerido (%):</label><input type="number" id="editOrcSinal" min="0" max="100" value="${o.sinalPercentual ?? ''}" placeholder="50"></div>
+                    <div><label class="field-label">Parcelas sugeridas:</label><input type="number" id="editOrcParcelas" min="1" max="24" value="${o.numeroParcelas ?? ''}" placeholder="1"></div>
+                </div>
+                <button type="button" class="btn-sm" style="width:100%; background:var(--primary);" onclick="salvarEdicaoRascunho('${o.id}')">💾 Salvar & Recalcular com Catálogo Atual</button>
+            </div>
+        </details>` : ''}
     `;
 
     document.getElementById('modalCustosFooter').innerHTML = `
@@ -188,52 +239,123 @@ function abrirModalCustos(id) {
     abrirModal('modalCustosOrcamento');
 }
 
+async function salvarEdicaoRascunho(id) {
+    const prazoVal = parseInt(document.getElementById('editOrcPrazo')?.value);
+    const diasVal = parseFloat(document.getElementById('editOrcDias')?.value);
+    const sinalVal = parseFloat(document.getElementById('editOrcSinal')?.value);
+    const parcVal = parseInt(document.getElementById('editOrcParcelas')?.value);
+
+    const payload = {
+        clienteNome: document.getElementById('editOrcCliente')?.value.trim() || null,
+        ambiente: document.getElementById('editOrcAmbiente')?.value.trim() || null,
+        prazoEntregaDias: isNaN(prazoVal) ? null : prazoVal,
+        diasTrabalho: isNaN(diasVal) ? null : diasVal,
+        condicoesPagamento: document.getElementById('editOrcPagamento')?.value.trim() ?? '',
+        sinalPercentual: isNaN(sinalVal) ? null : sinalVal,
+        numeroParcelas: isNaN(parcVal) ? null : parcVal,
+        recalcularComCatalogoAtual: true
+    };
+
+    const res = await fetch(`/api/web/orcamentos/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return showToast(d.erro || 'Erro ao salvar rascunho.', 'error');
+
+    showToast(`Orçamento #${d.numero} recalculado (${formatarMoeda(d.precoFinal)})!`, 'success');
+    if (Array.isArray(d.avisos) && d.avisos.length > 0) showToast(d.avisos[0], 'warning');
+    await Promise.all([carregarDashboard(), carregarCaixa(), carregarClientes()]);
+    abrirModalCustos(id);
+}
+
 function enviarWhatsAppCliente(id) {
     const o = orcamentosCarregados.find(x => x.id === id);
     if (!o) return;
     const marca = document.getElementById('cfgNome')?.value || document.getElementById('headerBrandName')?.innerText || 'Marcenaria';
-    const prazo = document.getElementById('cfgPrazo')?.value || '20';
-    const pag = document.getElementById('cfgPagamento')?.value || '50% de entrada e 50% na entrega.';
-    const valor = Number(o.precoFinal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
-    const msg = `Olá, ${o.clienteNome}! 👋\n\nSegue o resumo do seu *Orçamento #${o.numero}* — *${marca}*:\n\n📐 *Projeto:* ${o.ambiente || 'Móveis sob medida'}\n💰 *Valor Total:* R$ ${valor}\n⏱️ *Prazo estimado:* ${prazo} dias úteis\n💳 *Pagamento:* ${pag}\n\nQualquer dúvida ou ajuste, fico à disposição!`;
-    const fone = (o.clienteWhatsapp || '').replace(/\D/g, '');
+    const prazo = o.prazoEntregaDias || document.getElementById('cfgPrazo')?.value || '20';
+    const pag = o.condicoesPagamento || document.getElementById('cfgPagamento')?.value || '50% de entrada e 50% na entrega.';
+    const msg = [
+        `Olá, ${o.clienteNome}!`,
+        '',
+        `Segue o resumo do seu *Orçamento #${o.numero}* — *${marca}*:`,
+        '',
+        `*Projeto:* ${o.ambiente || 'Móveis sob medida'}`,
+        `*Valor Total:* ${formatarMoeda(o.precoFinal)}`,
+        `*Prazo estimado:* ${prazo} dias`,
+        `*Condições de pagamento:* ${pag}`,
+        '',
+        'Qualquer dúvida ou ajuste, fico à disposição!'
+    ].join('\n');
+
+    let foneRaw = o.clienteWhatsapp || '';
+    if (!foneRaw && Array.isArray(clientesCarregados)) {
+        const cli = clientesCarregados.find(c =>
+            (o.clienteId && c.id === o.clienteId) ||
+            ((c.nome || '').trim().toLowerCase() === (o.clienteNome || '').trim().toLowerCase())
+        );
+        if (cli?.whatsapp) foneRaw = cli.whatsapp;
+    }
+    const fone = foneRaw.replace(/\D/g, '');
     const destino = fone.length >= 10 ? (fone.startsWith('55') ? fone : '55' + fone) : '';
     window.open(`https://wa.me/${destino}?text=${encodeURIComponent(msg)}`, '_blank');
 }
 
-async function alterarStatus(id, novoStatus, selectEl = null) {
+async function alterarStatus(id, novoStatus, selectEl = null, forcarSemSaldo = false) {
     const orc = orcamentosCarregados.find(x => x.id === id);
     const statusAnterior = orc?.status;
 
-    const executarAlteracao = async () => {
+    const executarAlteracao = async (forcar = forcarSemSaldo) => {
         const res = await fetch(`/api/web/orcamentos/${id}/status`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: novoStatus })
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: novoStatus, forcarSemSaldo: forcar })
         });
-        const d = await res.json();
+        const d = await res.json().catch(() => ({}));
+        if (res.status === 409 && d.codigo === 'SALDO_INSUFICIENTE') {
+            const lista = (d.faltantes || []).map(f =>
+                `• ${f.nome}: tem ${Number(f.saldoAtual).toFixed(2)} ${f.unidade}, precisa ${Number(f.necessario).toFixed(2)}`
+            ).join('\n');
+            pedirConfirmacao(
+                '⚠️ Saldo Insuficiente no Estoque',
+                `Não há saldo suficiente para aprovar o Orçamento #${orc?.numero || ''}:\n\n${lista}\n\nDeseja aprovar mesmo assim (o estoque ficará zerado)?`,
+                () => executarAlteracao(true)
+            );
+            return;
+        }
+        if (!res.ok) {
+            showToast(d.erro || 'Erro ao atualizar status.', 'error');
+            return;
+        }
         showToast(`Status atualizado para ${String(d.status || novoStatus).toUpperCase()}!`, 'success');
         if (d.aviso) showToast(d.aviso, 'warning');
         fecharModal('modalCustosOrcamento');
-        await carregarDashboard();
-        await carregarInsumos();
-        carregarCaixa();
+        await Promise.all([
+            carregarDashboard(),
+            carregarInsumos(),
+            carregarMovimentacoesEstoque(),
+            carregarCaixa(),
+            carregarClientes()
+        ]);
 
         if (novoStatus === 'aprovado' && orc) {
-            const metade = Math.round((Number(orc.precoFinal || 0) * 0.5) * 100) / 100;
+            const pctSinal = Number(orc.sinalPercentual) > 0 ? Number(orc.sinalPercentual) : 50;
+            const valorSinal = Math.round((Number(orc.precoFinal || 0) * (pctSinal / 100)) * 100) / 100;
             pedirConfirmacao(
                 '💵 Lançar Sinal no Caixa?',
-                `Orçamento #${orc.numero} (${orc.clienteNome}) aprovado!\nDeseja já registrar a entrada/sinal de 50% (R$ ${metade.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}) no Caixa?`,
-                () => abrirCaixaParaOrcamento(orc.id, orc.clienteId || '', orc.numero, orc.clienteNome, metade, 'sinal_orcamento')
+                `Orçamento #${orc.numero} (${orc.clienteNome}) aprovado!\nDeseja já registrar a entrada/sinal de ${pctSinal}% (${formatarMoeda(valorSinal)}) no Caixa?`,
+                () => abrirCaixaParaOrcamento(orc.id, orc.clienteId || '', orc.numero, orc.clienteNome, valorSinal, 'sinal_orcamento')
             );
         }
     };
 
-    if (novoStatus === 'aprovado' && orc && !['aprovado', 'em_producao', 'pronto', 'entregue'].includes(statusAnterior)) {
+    if (!forcarSemSaldo && novoStatus === 'aprovado' && orc && !['aprovado', 'em_producao', 'pronto', 'entregue'].includes(statusAnterior)) {
         const mats = (orc.materiais || []).filter(m => m.unidade !== 'vb').slice(0, 6)
             .map(m => `• ${m.item}: ${Number(m.quantidade).toFixed(2)} ${m.unidade}`).join('\n');
         document.getElementById('modalConfirmTitulo').innerText = '✅ Confirmar Aprovação & Baixa de Estoque';
         document.getElementById('modalConfirmMsg').innerText =
             `Ao aprovar o Orçamento #${orc.numero} (${orc.clienteNome}), os materiais serão baixados automaticamente do estoque:\n\n${mats || '(conforme composição do orçamento)'}\n\nConfirma a aprovação e baixa?`;
-        confirmCallback = executarAlteracao;
+        confirmCallback = () => executarAlteracao(false);
         document.getElementById('modalConfirmBtn').onclick = async () => {
             fecharModal('modalConfirmar');
             if (confirmCallback) await confirmCallback();
@@ -242,7 +364,7 @@ async function alterarStatus(id, novoStatus, selectEl = null) {
         abrirModal('modalConfirmar');
         return;
     }
-    await executarAlteracao();
+    await executarAlteracao(forcarSemSaldo);
 }
 
 async function gerarVariacaoOrcamento(id, tipo) {
@@ -251,16 +373,20 @@ async function gerarVariacaoOrcamento(id, tipo) {
     });
     const d = await res.json();
     if (d.numero) {
-        showToast(`Variação #${d.numero} criada (R$ ${Number(d.precoFinal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`, 'success');
-        carregarDashboard();
+        showToast(`Variação #${d.numero} criada (${formatarMoeda(d.precoFinal)})`, 'success');
+        await carregarDashboard();
     }
 }
 
 function excluirOrcamento(id, numero) {
     pedirConfirmacao('Excluir Orçamento', `Tem certeza que deseja excluir permanentemente o Orçamento #${numero}?`, async () => {
-        await fetch(`/api/web/orcamentos/${id}`, { method: 'DELETE' });
+        const res = await fetch(`/api/web/orcamentos/${id}`, { method: 'DELETE' });
+        if (!res.ok) {
+            const d = await res.json().catch(() => ({}));
+            return showToast(d.erro || 'Erro ao excluir orçamento.', 'error');
+        }
         showToast(`Orçamento #${numero} excluído.`, 'success');
-        carregarDashboard();
+        await Promise.all([carregarDashboard(), carregarCaixa(), carregarClientes()]);
     });
 }
 
@@ -324,18 +450,14 @@ function renderizarTabelaInsumos() {
     tbody.innerHTML = '';
     const termo = (document.getElementById('buscaInsumos')?.value || '').trim().toLowerCase();
     const filtrados = insumosCarregados.filter(i => !termo || (i.nome || '').toLowerCase().includes(termo) || (i.categoria || '').toLowerCase().includes(termo));
+    const alertas = contarAlertasEstoque(insumosCarregados);
+    const alertEl = document.getElementById('dashAlertasEstoque');
+    if (alertEl) alertEl.innerText = alertas;
+
     if (filtrados.length === 0) {
         tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Nenhum insumo encontrado.</td></tr>';
         return;
     }
-
-    let alertas = 0;
-    insumosCarregados.forEach(i => {
-        const controlar = i.controlarEstoque !== false && i.controlar_estoque !== false;
-        if (!controlar) return;
-        const est = Number(i.quantidadeEstoque ?? 0), min = Number(i.estoqueMinimo ?? 0);
-        if (est <= 0 || est <= min) alertas++;
-    });
 
     filtrados.forEach(i => {
         const preco = Number(i.precoCusto ?? 0), estoque = Number(i.quantidadeEstoque ?? 0), minimo = Number(i.estoqueMinimo ?? 0);
@@ -349,7 +471,7 @@ function renderizarTabelaInsumos() {
         tr.innerHTML = `
             <td><b>${escapeHtml(i.nome)}</b></td>
             <td><span class="badge-primary">${escapeHtml(i.categoria)}</span></td>
-            <td><b>R$ ${preco.toFixed(2)}</b> / ${escapeHtml(i.unidade)}</td>
+            <td><b>${formatarMoeda(preco)}</b> / ${escapeHtml(i.unidade)}</td>
             <td><b>${estoque.toFixed(1)} ${escapeHtml(i.unidade)}</b></td>
             <td>${minimo.toFixed(1)} ${escapeHtml(i.unidade)}</td>
             <td>${statusBadge}</td>
@@ -364,8 +486,6 @@ function renderizarTabelaInsumos() {
         `;
         tbody.appendChild(tr);
     });
-    const alertEl = document.getElementById('dashAlertasEstoque');
-    if (alertEl) alertEl.innerText = alertas;
 }
 
 function abrirModalMesclar(principalId) {
@@ -377,7 +497,7 @@ function abrirModalMesclar(principalId) {
     document.getElementById('mesclarPrincipalInfo').innerHTML = `Item principal (será mantido): <b>${escapeHtml(principal.nome)}</b> — Saldo: <b>${Number(principal.quantidadeEstoque ?? 0).toFixed(1)} ${escapeHtml(principal.unidade)}</b>`;
     document.getElementById('mesclarDuplicadoSelect').innerHTML = outros
         .sort((a, b) => (a.categoria === principal.categoria ? -1 : 1) - (b.categoria === principal.categoria ? -1 : 1))
-        .map(o => `<option value="${escapeHtml(o.id)}">${escapeHtml(o.nome)} (${escapeHtml(o.categoria)} · saldo ${Number(o.quantidadeEstoque ?? 0).toFixed(1)} · R$ ${Number(o.precoCusto ?? 0).toFixed(2)})</option>`)
+        .map(o => `<option value="${escapeHtml(o.id)}">${escapeHtml(o.nome)} (${escapeHtml(o.categoria)} · saldo ${Number(o.quantidadeEstoque ?? 0).toFixed(1)} · ${formatarMoeda(o.precoCusto ?? 0)})</option>`)
         .join('');
     abrirModal('modalMesclarInsumo');
 }
@@ -449,20 +569,21 @@ async function salvarInsumoCrud(confirmarDuplicado = false) {
         });
         const d = await res.json().catch(() => ({}));
         if (res.status === 409 && Array.isArray(d.similares)) {
-            const nomes = d.similares.map(s => `• ${s.nome} (R$ ${Number(s.precoCusto).toFixed(2)})`).join('\n');
+            const nomes = d.similares.map(s => `• ${s.nome} (${formatarMoeda(s.precoCusto)})`).join('\n');
             pedirConfirmacao('Possível Insumo Duplicado', `${d.erro}\n\nSimilares:\n${nomes}\n\nCadastrar mesmo assim?`, () => salvarInsumoCrud(true));
             return;
         }
         if (!res.ok) return showToast(d.erro || 'Erro ao cadastrar insumo.', 'error');
         if (d.id) {
             await fetch(`/api/web/insumos/${d.id}/estoque`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quantidade: estoque, minimo, controlarEstoque })
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ quantidade: estoque, minimo, controlarEstoque, registrarEntradaInicial: estoque > 0 })
             });
         }
         showToast('Insumo cadastrado!', 'success');
     }
     limparFormInsumo();
-    carregarInsumos();
+    await Promise.all([carregarInsumos(), carregarMovimentacoesEstoque()]);
 }
 
 function abrirModalAjuste(id, tipo) {
@@ -488,15 +609,18 @@ async function confirmarAjusteEstoque() {
     });
     fecharModal('modalAjusteEstoque');
     showToast(tipo === 'entrada' ? `+${qtd} adicionado!` : `-${qtd} baixado!`, 'success');
-    carregarInsumos();
-    carregarMovimentacoesEstoque();
+    await Promise.all([carregarInsumos(), carregarMovimentacoesEstoque()]);
 }
 
 function excluirInsumo(id, nome) {
     pedirConfirmacao('Excluir Insumo', `Deseja remover "${nome}"?`, async () => {
-        await fetch(`/api/web/insumos/${id}`, { method: 'DELETE' });
+        const res = await fetch(`/api/web/insumos/${id}`, { method: 'DELETE' });
+        if (!res.ok) {
+            const d = await res.json().catch(() => ({}));
+            return showToast(d.erro || 'Erro ao excluir insumo.', 'error');
+        }
         showToast('Insumo excluído.', 'success');
-        carregarInsumos();
+        await Promise.all([carregarInsumos(), carregarMovimentacoesEstoque()]);
     });
 }
 
@@ -529,9 +653,9 @@ function renderizarTabelaClientes() {
         return `<tr>
             <td><b>${escapeHtml(c.nome)}</b><br><span style="font-size:11px; color:var(--text-muted);">${escapeHtml(c.whatsapp || 'Sem WhatsApp')}${c.endereco ? ' · ' + escapeHtml(c.endereco) : ''}</span></td>
             <td>${c.totalOrcamentos} (${c.totalAprovados} aprov.)</td>
-            <td>R$ ${Number(c.valorAprovado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-            <td style="color:var(--success);">R$ ${Number(c.valorRecebido || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-            <td><b style="color:${falta > 0 ? 'var(--warning)' : 'var(--success)'};">R$ ${falta.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</b></td>
+            <td>${formatarMoeda(c.valorAprovado)}</td>
+            <td style="color:var(--success);">${formatarMoeda(c.valorRecebido)}</td>
+            <td><b style="color:${falta > 0 ? 'var(--warning)' : 'var(--success)'};">${formatarMoeda(falta)}</b></td>
             <td style="display:flex; gap:4px; flex-wrap:wrap;">
                 <button class="btn-sm btn-outline" onclick="abrirHistoricoCliente('${c.id}')">📋 Histórico</button>
                 ${wppBtn}
@@ -600,14 +724,14 @@ async function abrirHistoricoCliente(id) {
     document.getElementById('modalHistClienteTitulo').innerText = `👤 ${cli.nome || 'Cliente'} — Histórico`;
     const orcsHtml = (d.orcamentos || []).map(o => `<tr>
         <td><b>#${o.numero}</b></td><td>${escapeHtml(o.ambiente)}</td><td><span class="badge-primary">${escapeHtml(o.status)}</span></td>
-        <td>R$ ${Number(o.precoFinal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-        <td style="color:var(--success);">R$ ${Number(o.valorRecebido).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-        <td><b>R$ ${Number(o.faltaReceber).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</b></td>
+        <td>${formatarMoeda(o.precoFinal)}</td>
+        <td style="color:var(--success);">${formatarMoeda(o.valorRecebido)}</td>
+        <td><b>${formatarMoeda(o.faltaReceber)}</b></td>
         <td>${o.faltaReceber > 0 ? `<button class="btn-sm" onclick="fecharModal('modalHistoricoCliente'); abrirCaixaParaOrcamento('${o.id}','${cli.id}',${o.numero},'${escapeHtml(cli.nome).replace(/'/g, "\\'")}',${o.faltaReceber},'parcela_orcamento')">💵 Receber</button>` : '✅ Quitado'}</td>
     </tr>`).join('');
     const pagsHtml = (d.pagamentos || []).map(p => `<tr>
         <td>${p.dataMovimentacao}</td><td>${escapeHtml(p.descricao)}</td><td>${escapeHtml(p.formaPagamento)}</td>
-        <td style="color:${p.tipo === 'entrada' ? 'var(--success)' : 'var(--danger)'};"><b>R$ ${Number(p.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</b></td>
+        <td style="color:${p.tipo === 'entrada' ? 'var(--success)' : 'var(--danger)'};"><b>${formatarMoeda(p.valor)}</b></td>
     </tr>`).join('');
     document.getElementById('modalHistClienteBody').innerHTML = `
         <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:12px;"><b>WhatsApp:</b> ${escapeHtml(cli.whatsapp || '—')} | <b>E-mail:</b> ${escapeHtml(cli.email || '—')} | <b>Endereço:</b> ${escapeHtml(cli.endereco || '—')}</p>
@@ -643,16 +767,16 @@ async function carregarCaixa() {
         if (!res.ok) return;
         const d = await res.json();
         const r = d.resumoMes || {};
-        document.getElementById('caixaKpiEntradas').innerText = 'R$ ' + Number(r.entradas || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
-        document.getElementById('caixaKpiSaidas').innerText = 'R$ ' + Number(r.saidas || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
-        document.getElementById('caixaKpiSaldo').innerText = 'R$ ' + Number(r.saldo || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
-        document.getElementById('caixaKpiAReceber').innerText = 'R$ ' + Number(r.totalAReceber || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+        document.getElementById('caixaKpiEntradas').innerText = formatarMoeda(r.entradas);
+        document.getElementById('caixaKpiSaidas').innerText = formatarMoeda(r.saidas);
+        document.getElementById('caixaKpiSaldo').innerText = formatarMoeda(r.saldo);
+        document.getElementById('caixaKpiAReceber').innerText = formatarMoeda(r.totalAReceber);
 
         const selOrc = document.getElementById('caixaOrcamentoSelect');
         if (selOrc) {
             const atual = selOrc.value;
             selOrc.innerHTML = '<option value="">Sem vínculo</option>' +
-                orcamentosCarregados.filter(o => o.status !== 'cancelado').map(o => `<option value="${o.id}">#${o.numero} - ${escapeHtml(o.clienteNome)} (R$ ${Number(o.precoFinal).toFixed(2)})</option>`).join('');
+                orcamentosCarregados.filter(o => o.status !== 'cancelado').map(o => `<option value="${o.id}">#${o.numero} - ${escapeHtml(o.clienteNome)} (${formatarMoeda(o.precoFinal)})</option>`).join('');
             if (atual) selOrc.value = atual;
         }
         const tbRec = document.querySelector('#tabelaAReceber tbody');
@@ -662,9 +786,9 @@ async function carregarCaixa() {
                 ? '<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Nenhum orçamento aprovado pendente.</td></tr>'
                 : aReceber.map(x => `<tr>
                     <td><b>#${x.numero}</b> ${escapeHtml(x.clienteNome)}<br><span style="font-size:11px; color:var(--text-muted);">${escapeHtml(x.ambiente)}</span></td>
-                    <td>R$ ${Number(x.valorTotal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                    <td style="color:var(--success);">R$ ${Number(x.valorRecebido).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                    <td><b style="color:${x.faltaReceber > 0 ? 'var(--warning)' : 'var(--success)'};">R$ ${Number(x.faltaReceber).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</b></td>
+                    <td>${formatarMoeda(x.valorTotal)}</td>
+                    <td style="color:var(--success);">${formatarMoeda(x.valorRecebido)}</td>
+                    <td><b style="color:${x.faltaReceber > 0 ? 'var(--warning)' : 'var(--success)'};">${formatarMoeda(x.faltaReceber)}</b></td>
                     <td>${x.faltaReceber > 0 ? `<button class="btn-sm" onclick="abrirCaixaParaOrcamento('${x.orcamentoId}','${x.clienteId || ''}',${x.numero},'${escapeHtml(x.clienteNome).replace(/'/g, "\\'")}',${x.faltaReceber},'parcela_orcamento')">💵 Receber</button>` : '<span class="badge">Quitado</span>'}</td>
                 </tr>`).join('');
         }
@@ -673,18 +797,23 @@ async function carregarCaixa() {
             const movs = d.movimentacoes || [];
             tbMov.innerHTML = movs.length === 0
                 ? '<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Nenhuma movimentação neste mês.</td></tr>'
-                : movs.map(m => `<tr>
-                    <td style="white-space:nowrap;">${m.dataMovimentacao}</td>
-                    <td><b>${escapeHtml(m.descricao)}</b>${m.orcamentoNumero ? ` <span class="badge-purple">#${m.orcamentoNumero}</span>` : ''}</td>
-                    <td><span class="badge-primary">${escapeHtml(m.formaPagamento)}</span></td>
-                    <td style="color:${m.tipo === 'entrada' ? 'var(--success)' : 'var(--danger)'};"><b>${m.tipo === 'entrada' ? '+' : '-'} R$ ${Number(m.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</b></td>
-                    <td><button class="btn-sm btn-danger-outline" onclick="excluirMovimentacaoCaixa('${m.id}')">🗑️</button></td>
-                </tr>`).join('');
+                : movs.map(m => {
+                    const jaTemNum = m.orcamentoNumero && String(m.descricao || '').includes('#' + m.orcamentoNumero);
+                    const badgeNum = (m.orcamentoNumero && !jaTemNum) ? ` <span class="badge-purple">#${m.orcamentoNumero}</span>` : '';
+                    return `<tr>
+                        <td style="white-space:nowrap;">${m.dataMovimentacao}</td>
+                        <td><b>${escapeHtml(m.descricao)}</b>${badgeNum}</td>
+                        <td><span class="badge-primary">${escapeHtml(m.formaPagamento)}</span></td>
+                        <td style="color:${m.tipo === 'entrada' ? 'var(--success)' : 'var(--danger)'};"><b>${m.tipo === 'entrada' ? '+' : '-'} ${formatarMoeda(m.valor)}</b></td>
+                        <td><button class="btn-sm btn-danger-outline" onclick="excluirMovimentacaoCaixa('${m.id}')">🗑️</button></td>
+                    </tr>`;
+                }).join('');
         }
     } catch (e) { console.error('Erro caixa:', e); }
 }
 
 async function salvarLancamentoCaixa() {
+    const parcelas = Math.max(1, Math.min(24, parseInt(document.getElementById('caixaParcelasInput')?.value) || 1));
     const payload = {
         tipo: document.getElementById('caixaTipoInput').value,
         valor: parseFloat(document.getElementById('caixaValorInput').value),
@@ -693,6 +822,7 @@ async function salvarLancamentoCaixa() {
         orcamentoId: document.getElementById('caixaOrcamentoSelect').value || null,
         clienteId: document.getElementById('caixaClienteIdInput').value || null,
         dataMovimentacao: document.getElementById('caixaDataInput').value || null,
+        parcelas,
         descricao: document.getElementById('caixaDescInput').value.trim()
     };
     if (!payload.descricao || isNaN(payload.valor) || payload.valor <= 0) return showToast('Informe descrição e valor > 0.', 'warning');
@@ -701,20 +831,19 @@ async function salvarLancamentoCaixa() {
     });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) return showToast(d.erro || 'Erro ao lançar.', 'error');
-    showToast('✅ Lançamento registrado no Caixa!', 'success');
+    showToast(parcelas > 1 ? `✅ ${parcelas} parcelas registradas no Caixa!` : '✅ Lançamento registrado no Caixa!', 'success');
     document.getElementById('caixaValorInput').value = '';
     document.getElementById('caixaDescInput').value = '';
     document.getElementById('caixaClienteIdInput').value = '';
-    await carregarCaixa();
-    carregarClientes();
+    if (document.getElementById('caixaParcelasInput')) document.getElementById('caixaParcelasInput').value = '1';
+    await Promise.all([carregarCaixa(), carregarClientes(), carregarDashboard()]);
 }
 
 function excluirMovimentacaoCaixa(id) {
     pedirConfirmacao('Excluir Lançamento', 'Deseja excluir esta movimentação?', async () => {
         await fetch(`/api/web/caixa/${id}`, { method: 'DELETE' });
         showToast('Movimentação removida.', 'success');
-        await carregarCaixa();
-        carregarClientes();
+        await Promise.all([carregarCaixa(), carregarClientes(), carregarDashboard()]);
     });
 }
 
@@ -852,7 +981,8 @@ async function testarConexaoIa(mostrarToast = true) {
             badge.innerText = geminiOk ? '● IA Online' : (groqOk ? '● Groq Online' : '● IA Offline');
         }
         if (box) {
-            box.innerText = `🤖 Gemini: ${geminiOk ? 'OK (' + d.modeloAtivo + ')' : 'Indisponível (' + (d.erroGemini || '') + ')'}\n🎙️ Groq Whisper/Texto: ${groqOk ? 'OK' : (d.groqConfigurado ? 'Falha' : 'Não configurado')}`;
+            const groqTxt = d.groqOk ? 'OK' : (d.groqConfigurado ? `Falha (${d.erroGroq || 'erro'})` : 'Não configurado');
+            box.innerText = `🤖 Gemini: ${geminiOk ? 'OK (' + d.modeloAtivo + ')' : 'Indisponível (' + (d.erroGemini || '') + ')'}\n🎙️ Groq Whisper/Texto: ${groqTxt}`;
         }
         if (mostrarToast) showToast('Diagnóstico de IA atualizado!', 'success');
     } catch { if (mostrarToast) showToast('Erro ao testar IA.', 'error'); }
@@ -878,6 +1008,7 @@ async function carregarConfigOficina() {
         document.getElementById('cfgLogoUrl').value = of.logoUrl || '';
         document.getElementById('cfgCorPrimaria').value = of.corPrimaria || '#1976D2';
         document.getElementById('cfgDiaria').value = of.valorDiariaOficina ?? 400;
+        document.getElementById('cfgUsarMaoDeObra').checked = of.usarDiasMaoDeObra !== false;
         document.getElementById('cfgMargem').value = of.margemLucroPercentual ?? 30;
         document.getElementById('cfgTaxas').value = of.taxasPercentual ?? 5;
         document.getElementById('cfgAproveitamento').value = of.aproveitamentoChapaPct ?? 82;
@@ -907,6 +1038,7 @@ async function salvarConfigOficina() {
         logoUrl: document.getElementById('cfgLogoUrl').value.trim(),
         corPrimaria: document.getElementById('cfgCorPrimaria').value,
         valorDiariaOficina: parseFloat(document.getElementById('cfgDiaria').value) || 400,
+        usarDiasMaoDeObra: document.getElementById('cfgUsarMaoDeObra').checked,
         margemLucroPercentual: parseFloat(document.getElementById('cfgMargem').value) || 30,
         taxasPercentual: parseFloat(document.getElementById('cfgTaxas').value) || 5,
         aproveitamentoChapaPct: parseFloat(document.getElementById('cfgAproveitamento').value) || 82,
@@ -925,6 +1057,30 @@ async function salvarConfigOficina() {
         showToast('✅ Configurações salvas!', 'success');
         await carregarConfigOficina();
     } else showToast('Erro ao salvar configurações.', 'error');
+}
+
+function dispensarOnboarding() {
+    localStorage.setItem('marcenaria_onb_ok', '1');
+    document.getElementById('onboardingCard')?.classList.add('hidden');
+}
+
+function atualizarOnboardingCard() {
+    const card = document.getElementById('onboardingCard');
+    if (!card) return;
+    if (localStorage.getItem('marcenaria_onb_ok') === '1') {
+        card.classList.add('hidden');
+        return;
+    }
+    card.classList.remove('hidden');
+    const stepOf = document.getElementById('onbStepOficina');
+    const stepEst = document.getElementById('onbStepEstoque');
+    const stepOrc = document.getElementById('onbStepOrc');
+    const stepCx = document.getElementById('onbStepCaixa');
+    const nomeOf = document.getElementById('cfgNome')?.value?.trim();
+    if (stepOf) stepOf.classList.toggle('done', !!nomeOf && nomeOf !== 'Marcenaria');
+    if (stepEst) stepEst.classList.toggle('done', insumosCarregados.length > 0);
+    if (stepOrc) stepOrc.classList.toggle('done', orcamentosCarregados.length > 0);
+    if (stepCx) stepCx.classList.toggle('done', clientesCarregados.length > 0);
 }
 
 function simularChapa() {

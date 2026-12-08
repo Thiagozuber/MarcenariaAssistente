@@ -1,13 +1,34 @@
-// Banner amigável caso o servidor no Render Free esteja acordando (> 3.5s)
+function lerCookie(nome) {
+    const par = document.cookie.split('; ').find(c => c.startsWith(nome + '='));
+    return par ? decodeURIComponent(par.split('=').slice(1).join('=')) : null;
+}
+
+function formatarMoeda(v) {
+    return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+// Banner amigável caso o servidor no Render Free esteja acordando (> 3.5s) + injeção automática de X-CSRF-Token
 const _origFetch = window.fetch.bind(window);
 let _reqsLentos = 0;
-window.fetch = async (...args) => {
+window.fetch = async (input, init) => {
+    const opts = init ? { ...init } : {};
+    const metodo = (opts.method || 'GET').toUpperCase();
+    const urlStr = typeof input === 'string' ? input : (input?.url || '');
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(metodo) && urlStr.startsWith('/api/')) {
+        const csrf = lerCookie('csrf_token');
+        if (csrf) {
+            const headers = new Headers(opts.headers || {});
+            if (!headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', csrf);
+            opts.headers = headers;
+        }
+    }
+
     const timer = setTimeout(() => {
         _reqsLentos++;
         const b = document.getElementById('coldStartBanner');
         if (b) b.style.display = 'block';
     }, 3500);
-    try { return await _origFetch(...args); }
+    try { return await _origFetch(input, opts); }
     finally {
         clearTimeout(timer);
         if (_reqsLentos > 0) _reqsLentos--;
@@ -585,6 +606,10 @@ async function checkAuth() {
 
             await carregarConfigOficina();
             await carregarConversas();
+            ['buscaOrcamentos', 'buscaInsumos', 'buscaClientes'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
             await Promise.all([carregarInsumos(), carregarDashboard(), carregarClientes(), carregarCaixa()]);
             renderizarVisaoGeral();
             carregarPadroesCrud();

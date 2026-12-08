@@ -72,6 +72,7 @@ public sealed record IaDiagnostico
     public string? ErroGemini { get; init; }
     public bool GroqConfigurado { get; init; }
     public bool GroqOk { get; init; }
+    public string? ErroGroq { get; init; }
 }
 
 public sealed record PadraoOficina
@@ -96,6 +97,7 @@ public sealed record Oficina
     public string? LogoUrl { get; init; }
     public string? CorPrimaria { get; init; }
     public decimal ValorDiariaOficina { get; init; }
+    public bool UsarDiasMaoDeObra { get; init; } = true;
     public decimal MargemLucroPercentual { get; init; }
     public decimal TaxasPercentual { get; init; }
     public decimal AproveitamentoChapaPct { get; init; }
@@ -120,6 +122,7 @@ public sealed record Oficina
         PerdaFitaPercentual = PerdaFitaPercentual >= 0 ? PerdaFitaPercentual : 10m,
         InsumosDiversosPercentual = InsumosDiversosPct >= 0 ? InsumosDiversosPct : 5m,
         PermitirMeiaChapa = PermitirMeiaChapa,
+        UsarDiasMaoDeObra = UsarDiasMaoDeObra,
     };
 }
 
@@ -183,6 +186,7 @@ public sealed record OrcamentoSalvo
     public ResultadoOrcamento Calculo { get; init; } = null!;
     public decimal PrecoFinal { get; init; }
     public string Status { get; init; } = "rascunho";
+    public bool EstoqueBaixado { get; init; }
     public DateTimeOffset CriadoEm { get; init; }
 }
 
@@ -252,6 +256,9 @@ public sealed record PedidoInterpretado
     public string? Ambiente { get; init; }
     public decimal DiasTrabalho { get; init; }
     public int? PrazoEntregaDias { get; init; }
+    public string? CondicoesPagamento { get; init; }
+    public decimal? SinalPercentual { get; init; }
+    public int? NumeroParcelas { get; init; }
     public List<ModuloInterpretado> Modulos { get; init; } = [];
     public string? FitaInsumoId { get; init; }
     public string? DobradicaInsumoId { get; init; }
@@ -483,6 +490,7 @@ public sealed record ResultadoConsultarPadroes
 {
     public string NomeOficina { get; init; } = "";
     public decimal ValorDiariaOficina { get; init; }
+    public bool UsarDiasMaoDeObra { get; init; } = true;
     public decimal MargemLucroPercentual { get; init; }
     public decimal TaxasPercentual { get; init; }
     public decimal AproveitamentoChapaPct { get; init; }
@@ -637,3 +645,24 @@ public sealed record PreviaLancamentoCaixa
     public string? ClienteNome { get; init; }
     public required List<string> Avisos { get; init; }
 }
+
+// ---------------- Prioridade 2: Transição Atômica de Estoque ----------------
+
+public sealed record ItemBaixaEstoque(Guid InsumoId, decimal Quantidade);
+
+public sealed record ItemSaldoInsuficiente(
+    Guid InsumoId,
+    string Nome,
+    string Unidade,
+    decimal SaldoAtual,
+    decimal Necessario
+);
+
+public sealed record ResultadoTransicaoStatus(
+    bool Ok,
+    string? Codigo,
+    string Status,
+    bool EstoqueBaixado,
+    string? Aviso,
+    List<ItemSaldoInsuficiente> Faltantes
+);

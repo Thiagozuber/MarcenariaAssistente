@@ -11,6 +11,7 @@ public sealed record ParametrosPrecificacao
     public decimal PerdaFitaPercentual { get; init; } = 10m;
     public decimal InsumosDiversosPercentual { get; init; } = 5m;
     public bool PermitirMeiaChapa { get; init; }
+    public bool UsarDiasMaoDeObra { get; init; } = true;
 }
 
 /// <summary>Preço de custo de um insumo já resolvido no catálogo.</summary>
@@ -51,7 +52,7 @@ public sealed record Projeto
 
 public sealed record ItemAvulso(InsumoPreco Insumo, decimal Quantidade);
 
-public sealed record LinhaCusto(string Item, string Unidade, decimal Quantidade, decimal PrecoUnitario, decimal Total, string? Observacao = null);
+public sealed record LinhaCusto(string Item, string Unidade, decimal Quantidade, decimal PrecoUnitario, decimal Total, string? Observacao = null, string? InsumoId = null);
 
 public sealed record ResultadoOrcamento
 {
